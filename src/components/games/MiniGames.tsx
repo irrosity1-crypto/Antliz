@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { confetti } from "@/lib/confetti";
 import { sendCard, usePlayLevel } from "@/lib/game-client";
 import { TTT_GAMES_PER_MODE, TTT_MODES, type GameDto, type TicTacToeState } from "@/lib/games";
+import { wildDeck, type Who } from "@/lib/tod-wild";
 import { haptics } from "@/motion/haptics";
 
 type People = { me: { id: string; name: string }; partner: { id: string; name: string } };
@@ -269,18 +270,47 @@ const DECK: Record<Deck, { truth: string[]; dare: string[] }> = {
 
 const LABEL: Record<Deck, string> = { sweet: "💗 Sweet", funny: "😂 Funny", spicy: "🔥 Spicy", wild: "😈 Wild" };
 
+// The older, softer "wild" cards now live in Spicy; Wild is the explicit deck.
+function pool(deck: Deck, type: "truth" | "dare", to: Who): string[] {
+  if (deck === "wild") return wildDeck(to)[type];
+  if (deck === "spicy") return [...DECK.spicy[type], ...DECK.wild[type]];
+  return DECK[deck][type];
+}
+
+/**
+ * Draw without repeats: each deck is shuffled into a bag that's remembered on
+ * this phone, and only reshuffled once every card has come up.
+ */
+function drawFrom(cards: string[], key: string): string {
+  let bag: number[] = [];
+  try { bag = JSON.parse(localStorage.getItem(key) ?? "[]") as number[]; } catch { /* fresh bag */ }
+  bag = bag.filter((i) => i < cards.length);
+  if (bag.length === 0) {
+    bag = cards.map((_, i) => i);
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j]!, bag[i]!]; }
+  }
+  const next = bag.pop()!;
+  try { localStorage.setItem(key, JSON.stringify(bag)); } catch { /* still works, just may repeat */ }
+  return cards[next]!;
+}
+
 /** Every deck is open: pick the one that matches your mood tonight. */
 export function TruthOrDare({ partnerName, myName }: { partnerName: string; myName: string }) {
   const [deck, setDeck] = useState<Deck>("sweet");
   const [card, setCard] = useState<{ type: "truth" | "dare"; text: string } | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  // Who the cards go to, so explicit dares match their body. Asked once.
+  const [to, setTo] = useState<Who | null>(null);
+  useEffect(() => {
+    try { const v = localStorage.getItem("az-tod-to"); if (v === "her" || v === "him") setTo(v); } catch { /* ask */ }
+  }, []);
+  const pickTo = (w: Who) => { setTo(w); try { localStorage.setItem("az-tod-to", w); } catch { /* fine */ } };
 
   function draw(type: "truth" | "dare") {
+    if (deck === "wild" && !to) return;
     haptics.tap();
-    const pool = DECK[deck][type];
-    let text = pool[Math.floor(Math.random() * pool.length)]!;
-    if (pool.length > 1) while (text === card?.text) text = pool[Math.floor(Math.random() * pool.length)]!;
-    setCard({ type, text });
+    const who = to ?? "her";
+    setCard({ type, text: drawFrom(pool(deck, type, who), `az-tod-bag:${deck}:${type}:${who}`) });
     setState("idle");
   }
 
@@ -311,6 +341,16 @@ export function TruthOrDare({ partnerName, myName }: { partnerName: string; myNa
           </button>
         ))}
       </div>
+      {deck === "wild" && (
+        <div className="flex w-full items-center justify-center gap-2 text-label-lg text-ink-secondary">
+          <span>{partnerName} is</span>
+          {(["her", "him"] as const).map((w) => (
+            <button key={w} type="button" onClick={() => pickTo(w)} className={"az-emoji rounded-full px-3 py-1.5 " + (to === w ? "bg-accent text-on-accent" : "bg-surface shadow-sm")}>
+              {w === "her" ? "👩 her" : "👨 him"}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={"ll-rise flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-3xl p-8 text-center shadow-lg " + (card?.type === "dare" ? "bg-gradient-to-br from-flame-500 to-flame-400 text-white" : "bg-surface text-ink")} key={card?.text ?? "empty"}>
         {card ? (
           <>
@@ -319,7 +359,7 @@ export function TruthOrDare({ partnerName, myName }: { partnerName: string; myNa
           </>
         ) : (
           <p className="text-body-lg text-ink-secondary">
-            Pick a mood, draw truth or dare, then send it to {partnerName} 😉
+            {deck === "wild" && !to ? `First tell me who ${partnerName} is, so the dares fit 😈` : `Pick a mood, draw truth or dare, then send it to ${partnerName} 😉`}
             {deck === "spicy" || deck === "wild" ? " Only what you're both comfortable with, and you can always skip." : ""}
           </p>
         )}
@@ -331,8 +371,8 @@ export function TruthOrDare({ partnerName, myName }: { partnerName: string; myNa
         </Button>
       )}
       <div className="flex w-full gap-3">
-        <Button variant="secondary" className="flex-1" onClick={() => draw("truth")}>Truth</Button>
-        <Button className="flex-1" onClick={() => draw("dare")}>Dare</Button>
+        <Button variant="secondary" className="flex-1" disabled={deck === "wild" && !to} onClick={() => draw("truth")}>Truth</Button>
+        <Button className="flex-1" disabled={deck === "wild" && !to} onClick={() => draw("dare")}>Dare</Button>
       </div>
     </section>
   );
