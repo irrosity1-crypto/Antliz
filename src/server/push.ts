@@ -1,5 +1,19 @@
 import webpush, { type PushSubscription as WebPushSubscription } from "web-push";
 import { db } from "@/server/db";
+import { presignView } from "@/server/media/r2";
+
+/** Where a notification came from, from the screen it opens. */
+export function sourceOf(url: string): string {
+  if (url.startsWith("/chat")) return "💬 Chat";
+  if (url.startsWith("/vault")) return "🔒 Vault";
+  if (url.startsWith("/games")) return "🎮 Games";
+  if (url.startsWith("/gallery")) return "🖼️ Gallery";
+  if (url.startsWith("/memories")) return "📖 Memories";
+  if (url.startsWith("/plans")) return "📅 Plans";
+  if (url.startsWith("/bucket")) return "✨ Bucket list";
+  if (url.startsWith("/letters")) return "💌 Letters";
+  return "💗 Antliz";
+}
 
 /**
  * Web Push, ported from Nova. The payload is encrypted to keys only the phone
@@ -30,6 +44,8 @@ export type PushMessage = {
   ttl?: number;
   /** Extra fields the service worker understands: call buttons, close, vibration. */
   extra?: Record<string, unknown>;
+  /** A photo to show in the notification and next to it in the bell. */
+  mediaId?: string;
 };
 
 function toSubscription(row: { endpoint: string; keys: unknown }): WebPushSubscription | null {
@@ -55,7 +71,7 @@ export async function sendPush(userId: string | null | undefined, message: PushM
   if (belongsInInbox(message)) {
     try {
       await db.notification.create({
-        data: { userId, title: message.title.slice(0, 200), body: message.body.slice(0, 500), url: message.url, tag: message.tag },
+        data: { userId, title: message.title.slice(0, 200), body: message.body.slice(0, 500), url: message.url, tag: message.tag, mediaId: message.mediaId },
       });
       unread = await db.notification.count({ where: { userId, readAt: null } });
     } catch {
@@ -66,11 +82,20 @@ export async function sendPush(userId: string | null | undefined, message: PushM
   try {
     const rows = await db.pushSubscription.findMany({ where: { userId } });
     const dead: string[] = [];
-    const { extra, ttl, ...rest } = message;
+    const { extra, ttl, mediaId, ...rest } = message;
+    // Android shows the picture inside the notification. The link is signed and
+    // short-lived, so it only works for the next hour and only for that photo.
+    let image: string | undefined;
+    if (mediaId) {
+      const media = await db.media.findUnique({ where: { id: mediaId }, select: { storageKey: true, mime: true } });
+      if (media?.mime.startsWith("image/")) image = await presignView(media.storageKey).catch(() => undefined);
+    }
     const payload = JSON.stringify({
       ...rest,
       ...extra,
       unread,
+      image,
+      source: sourceOf(message.url),
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-72.png",
     });

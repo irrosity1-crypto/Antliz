@@ -8,7 +8,7 @@ import { isActive } from "@/components/shell/nav";
 import { api } from "@/lib/api";
 import { haptics } from "@/motion/haptics";
 
-type Item = { id: string; title: string; body: string; url: string; tag: string; createdAt: string; read: boolean };
+type Item = { id: string; title: string; body: string; url: string; tag: string; source: string; mediaId: string | null; createdAt: string; read: boolean };
 
 function ago(iso: string) {
   const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -123,9 +123,14 @@ export function Bell() {
                 <button type="button" onClick={() => void openItem(item)} className={"flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors hover:bg-surface-low " + (item.read ? "" : "bg-accent-tint/40")}>
                   <span className={"mt-1.5 size-2.5 shrink-0 rounded-full " + (item.read ? "bg-transparent" : "bg-accent")} />
                   <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="az-emoji text-label-sm uppercase tracking-wide text-ink-muted">{item.source}</span>
                     <span className={"text-body-md " + (item.read ? "text-ink-secondary" : "font-semibold text-ink")}>{item.title}</span>
-                    {item.body && <span className="line-clamp-2 text-body-sm text-ink-muted">{item.body}</span>}
+                    {item.body && <span className="line-clamp-2 text-body-md text-ink-secondary">{item.body}</span>}
                   </span>
+                  {item.mediaId && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={`/api/v1/media/${item.mediaId}`} alt="" loading="lazy" className="size-14 shrink-0 rounded-xl object-cover shadow-sm" />
+                  )}
                   <span className="shrink-0 text-label-sm text-ink-muted">{ago(item.createdAt)}</span>
                 </button>
               </li>

@@ -365,6 +365,8 @@ model Notification {
   body      String
   url       String
   tag       String
+  /// A photo to show with it (chat photos, gallery uploads).
+  mediaId   String?
   createdAt DateTime  @default(now())
   readAt    DateTime?
 

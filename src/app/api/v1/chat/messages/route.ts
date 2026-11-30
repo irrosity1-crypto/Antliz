@@ -73,9 +73,18 @@ export async function POST(req: Request) {
 
   if (created) {
     const partner = await partnerOf(me.id);
-    const first = row.media[0]?.media.mime ?? "";
-    const label = first.startsWith("audio/") ? "🎤 Voice note" : first.startsWith("video/") ? "🎥 Video" : "📷 Photo";
-    void sendPush(partner?.id, { title: me.displayName, body: body ?? label, url: "/chat", tag: "chat", urgent: true });
+    const first = row.media[0]?.media;
+    const kind = first?.mime ?? "";
+    const label = kind.startsWith("audio/") ? "🎤 Voice note" : kind.startsWith("video/") ? "🎥 Video" : row.media.length > 1 ? `📷 ${row.media.length} photos` : "📷 Photo";
+    const photo = row.media.find((m) => m.media.mime.startsWith("image/"))?.media.id;
+    void sendPush(partner?.id, {
+      title: `💬 ${me.displayName}`,
+      body: body ? (row.media.length ? `${label} · ${body}` : body) : label,
+      url: "/chat",
+      tag: "chat",
+      urgent: true,
+      mediaId: photo,
+    });
   }
   return Response.json({ message: toDto(row) }, { status: created ? 201 : 200 });
 }

@@ -25,7 +25,7 @@ export async function PATCH(req: Request) {
     await db.user.update({ where: { id: auth.user.id }, data: { avatarId } });
     if (avatarId) {
       const partner = await partnerOf(auth.user.id);
-      void sendPush(partner?.id, { title: `${auth.user.displayName} has a new profile picture 📸`, body: "Tap to see it.", url: "/home", tag: "avatar" });
+      void sendPush(partner?.id, { title: `${auth.user.displayName} has a new profile picture 📸`, body: "Tap to see it.", url: "/home", tag: "avatar", mediaId: avatarId });
     }
   }
   if (displayName) await db.user.update({ where: { id: auth.user.id }, data: { displayName } });

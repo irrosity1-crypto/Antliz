@@ -8,7 +8,7 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v3";
+const VERSION = "az-v4";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
@@ -86,8 +86,12 @@ self.addEventListener("push", (event) => {
       if (looking) return;
     }
 
+    // Where it came from (Chat, Games, Gallery...) leads the text; a photo, when
+    // there is one, is shown inside the notification on phones that support it.
+    const text = p.source && !isCall ? p.source + " · " + body : body;
     await self.registration.showNotification(title, {
-      body, tag, icon, badge,
+      body: text, tag, icon, badge,
+      image: p.image || undefined,
       renotify: p.renotify !== false,
       requireInteraction: Boolean(p.requireInteraction),
       vibrate: p.vibrate || [80, 40, 80],

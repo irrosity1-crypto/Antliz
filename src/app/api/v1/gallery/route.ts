@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     const photos = usable.length - videos;
     const what = [photos && `${photos} photo${photos > 1 ? "s" : ""}`, videos && `${videos} video${videos > 1 ? "s" : ""}`].filter(Boolean).join(" and ");
     const partner = await partnerOf(auth.user.id);
-    void sendPush(partner?.id, { title: `${auth.user.displayName} added ${what} 📸`, body: parsed.data.album ? `To "${parsed.data.album}"` : "Tap to see them in the gallery.", url: "/gallery", tag: "gallery" });
+    void sendPush(partner?.id, { title: `${auth.user.displayName} added ${what} 📸`, body: parsed.data.album ? `To "${parsed.data.album}"` : "Tap to see them in the gallery.", url: "/gallery", tag: "gallery", mediaId: usable.find((m) => m.mime.startsWith("image/"))?.id });
   }
   return Response.json({ added: usable.length }, { status: 201 });
 }
