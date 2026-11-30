@@ -36,7 +36,10 @@ export default async function Home() {
     partner ? db.nudge.count({ where: { fromId: partner.id, createdAt: { gte: startOfToday } } }) : 0,
     db.letter.count({ where: { recipientId: me.id, openOn: { lte: new Date() }, openedAt: null } }),
     db.galleryItem.findMany({ include: { media: true }, orderBy: { createdAt: "desc" }, take: 6 }),
-    db.memory.findMany({ select: { id: true, title: true, happenedOn: true, mood: true }, orderBy: { happenedOn: "desc" } }),
+    db.memory.findMany({
+      select: { id: true, title: true, happenedOn: true, mood: true, media: { select: { media: { select: { id: true, mime: true, deletedAt: true } } }, orderBy: { position: "asc" }, take: 1 } },
+      orderBy: { happenedOn: "desc" },
+    }),
   ]);
 
   const mineAnswer = answers.find((a) => a.userId === me.id)?.answer ?? null;
@@ -124,6 +127,40 @@ export default async function Home() {
           ))}
         </section>
       )}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-headline-sm">Our memories</h2>
+          <Link href={memories.length ? "/memories" : "/memories/new"} className="text-label-lg text-accent">{memories.length ? "See all" : "Add one"}</Link>
+        </div>
+        {memories.length === 0 ? (
+          <Link href="/memories/new" className="flex items-center gap-4 rounded-3xl border-2 border-dashed border-line p-5 text-ink-secondary">
+            <span className="az-emoji text-3xl">{"\u{1F4F8}"}</span> Save your first memory together
+          </Link>
+        ) : (
+          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+            {memories.slice(0, 8).map((m) => {
+              const cover = m.media[0]?.media;
+              const photo = cover && !cover.deletedAt && cover.mime.startsWith("image/") ? cover.id : null;
+              return (
+                <Link key={m.id} href={`/memories#${m.id}`} className="relative flex h-48 w-36 shrink-0 flex-col justify-end overflow-hidden rounded-3xl bg-gradient-to-br from-flame-400 to-nebula-400 p-3 text-white shadow-md">
+                  {photo && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={`/api/v1/media/${photo}`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+                  )}
+                  <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                  {!photo && m.mood && <span className="az-emoji absolute left-3 top-3 text-3xl">{m.mood}</span>}
+                  <span className="relative line-clamp-2 text-title-md leading-tight">{m.title}</span>
+                  <span className="relative text-label-sm opacity-85">{m.happenedOn.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span>
+                </Link>
+              );
+            })}
+            <Link href="/memories/new" className="grid h-48 w-28 shrink-0 place-items-center rounded-3xl border-2 border-dashed border-line text-center text-label-lg text-ink-secondary">
+              + Add<br />memory
+            </Link>
+          </div>
+        )}
+      </section>
 
       {recent.length > 0 && (
         <section className="flex flex-col gap-3">

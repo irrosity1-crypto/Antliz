@@ -38,9 +38,31 @@ function toSubscription(row: { endpoint: string; keys: unknown }): WebPushSubscr
   return { endpoint: row.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
 }
 
-/** Never throws: a notification that fails must not undo what caused it. */
+/** Ringing alerts repeat and "close" only clears one; neither belongs in the inbox. */
+function belongsInInbox(message: PushMessage): boolean {
+  const kind = message.extra?.kind;
+  return kind !== "call" && kind !== "close" && message.tag !== "welcome" && Boolean(message.title);
+}
+
+/**
+ * Never throws: a notification that fails must not undo what caused it.
+ * Every notification is also saved to the in-app inbox (the bell), even when
+ * push itself is off, so nothing is ever lost.
+ */
 export async function sendPush(userId: string | null | undefined, message: PushMessage): Promise<void> {
-  if (!userId || !configure()) return;
+  if (!userId) return;
+  let unread: number | undefined;
+  if (belongsInInbox(message)) {
+    try {
+      await db.notification.create({
+        data: { userId, title: message.title.slice(0, 200), body: message.body.slice(0, 500), url: message.url, tag: message.tag },
+      });
+      unread = await db.notification.count({ where: { userId, readAt: null } });
+    } catch {
+      // The inbox is a convenience; the push still goes out.
+    }
+  }
+  if (!configure()) return;
   try {
     const rows = await db.pushSubscription.findMany({ where: { userId } });
     const dead: string[] = [];
@@ -48,6 +70,7 @@ export async function sendPush(userId: string | null | undefined, message: PushM
     const payload = JSON.stringify({
       ...rest,
       ...extra,
+      unread,
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-72.png",
     });

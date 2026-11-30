@@ -8,7 +8,7 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v2";
+const VERSION = "az-v3";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
@@ -97,6 +97,11 @@ self.addEventListener("push", (event) => {
         ? [{ action: "answer", title: "Answer" }, { action: "decline", title: "Decline" }]
         : [],
     });
+
+    // The same unread count as the in-app bell, on the home-screen icon.
+    if (typeof p.unread === "number" && "setAppBadge" in navigator) {
+      try { await navigator.setAppBadge(p.unread); } catch (e) { /* unsupported */ }
+    }
   })());
 });
 

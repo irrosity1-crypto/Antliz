@@ -2,15 +2,30 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import { Menu } from "lucide-react";
 import { Sheet } from "@/components/ui/Sheet";
 import { MORE, TABS, isActive } from "@/components/shell/nav";
 import { haptics } from "@/motion/haptics";
 
 // Nova's floating pill: four places you open daily, and "More" for the rest.
-export function BottomNav({ unread }: { unread: number }) {
+export function BottomNav({ unread: initial }: { unread: number }) {
   const pathname = usePathname();
+  // The layout only renders once, so the count is kept live here: refreshed on
+  // every screen change, when the app comes back to the front, and every 10s.
+  const [unread, setUnread] = useState(initial);
+  const refresh = useCallback(async () => {
+    const res = await api<{ unread: number }>("/chat/unread").catch(() => null);
+    if (res) setUnread(res.unread);
+  }, []);
+  useEffect(() => void refresh(), [pathname, refresh]);
+  useEffect(() => {
+    const t = window.setInterval(() => document.visibilityState === "visible" && void refresh(), 10_000);
+    const onVis = () => document.visibilityState === "visible" && void refresh();
+    document.addEventListener("visibilitychange", onVis);
+    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
+  }, [refresh]);
   const [more, setMore] = useState(false);
   const moreActive = MORE.some((m) => isActive(pathname, m.href));
 

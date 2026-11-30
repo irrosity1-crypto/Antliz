@@ -21,5 +21,10 @@ export async function POST(req: Request) {
       data: { chatReadSeq: seq, chatDeliveredSeq: Math.max(me.chatDeliveredSeq, seq) },
     });
   }
+  // Having seen the chat, its entries in the bell are read too.
+  await db.notification.updateMany({
+    where: { userId: me.id, readAt: null, tag: { in: vault ? ["vault"] : ["chat", "reaction"] } },
+    data: { readAt: new Date() },
+  });
   return new Response(null, { status: 204 });
 }

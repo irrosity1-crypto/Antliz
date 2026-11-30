@@ -1,4 +1,5 @@
 import { CallManager } from "@/components/call/CallManager";
+import { Bell } from "@/components/shell/Bell";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { requirePair } from "@/server/auth/guard";
 import { db } from "@/server/db";
@@ -12,7 +13,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : 0;
   return (
     <div className="min-h-dvh">
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 pb-32 pt-safe">{children}</main>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 pb-32">
+        <Bell />
+        {children}
+      </main>
       <BottomNav unread={unread} />
       {partner && <CallManager partnerName={partner.displayName} partnerAvatarId={partner.avatarId} />}
     </div>

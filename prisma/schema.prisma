@@ -355,3 +355,19 @@ model GameProgress {
 
   @@unique([userId, kind])
 }
+
+/// The in-app inbox behind the bell: every notification also lands here, so
+/// nothing is lost if a phone was off or notifications were muted.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  url       String
+  tag       String
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
