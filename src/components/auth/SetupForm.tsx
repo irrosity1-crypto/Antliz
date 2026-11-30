@@ -43,7 +43,7 @@ export function SetupForm() {
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-3 text-title-md text-accent">You</legend>
         <Field label="Your name" name="meName" defaultValue="Anthony" required />
-        <Field label="Username" name="meUser" autoCapitalize="none" defaultValue="anthony" required />
+        <Field label="Username" name="meUser" autoCapitalize="none" defaultValue="anthony" hint="What you type to sign in. Letters and numbers." required />
         <Field label="Password" name="mePass" type="password" autoComplete="new-password" minLength={4} hint="4 or more characters, numbers only is fine" required />
       </fieldset>
       <fieldset className="flex flex-col gap-4">

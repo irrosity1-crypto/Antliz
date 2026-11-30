@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await jsonBody(req));
   if (!parsed.success) return problem.validation(parsed.error);
 
-  const user = await db.user.findUnique({ where: { username: parsed.data.username.toLowerCase() } });
+  const user = await db.user.findUnique({ where: { username: parsed.data.username.replace(/\s+/g, "").toLowerCase() } });
   const ok = await verifyPassword(user?.passwordHash ?? (await dummyHash()), parsed.data.password);
   if (!user || !ok) return problem.unauthorized("That username or password isn't right.");
 

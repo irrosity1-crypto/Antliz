@@ -9,7 +9,10 @@ import { clientIp, jsonBody } from "@/server/http/request";
 
 const Person = z.object({
   displayName: z.string().trim().min(1).max(40),
-  username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,24}$/, "3–24 letters, numbers, dots or underscores"),
+  // Forgiving on purpose: spaces are dropped and case ignored, here and at sign-in.
+  username: z.string().transform((v) => v.replace(/\s+/g, "").toLowerCase()).pipe(
+    z.string().regex(/^[a-z0-9_.@-]{2,30}$/, "Username: 2–30 letters or numbers (no emoji)"),
+  ),
   password: z.string().min(4, "At least 4 characters").max(200),
 });
 const Body = z.object({
