@@ -38,7 +38,8 @@ export function AppSetup({ compact = false }: { compact?: boolean }) {
 
   const needInstall = !installed;
   const needPush = push === "off" || (push === "unsupported" && ios && !installed);
-  if (dismissed || (!needInstall && !needPush)) return null;
+  // Once notifications are on, this card has done its job: it goes away for good.
+  if (dismissed || push === "on" || (!needInstall && !needPush)) return null;
 
   return (
     <section className="relative flex flex-col gap-4 rounded-3xl bg-amber-50 p-5 shadow-sm">

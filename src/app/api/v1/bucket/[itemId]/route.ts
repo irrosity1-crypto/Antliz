@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { apiUser } from "@/server/auth/guard";
+import { apiUser, partnerOf } from "@/server/auth/guard";
+import { sendPush } from "@/server/push";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { jsonBody } from "@/server/http/request";
@@ -12,6 +13,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const { itemId } = await ctx.params;
   const parsed = z.object({ done: z.boolean() }).safeParse(await jsonBody(req));
   if (!parsed.success) return problem.validation(parsed.error);
+  const item = await db.bucketItem.findUnique({ where: { id: itemId } });
+  if (item && parsed.data.done && !item.doneAt) {
+    const partner = await partnerOf(auth.user.id);
+    void sendPush(partner?.id, { title: `🎉 We did it! ${item.emoji}`, body: `${auth.user.displayName} ticked off "${item.text}"`, url: "/bucket", tag: "bucket" });
+  }
   await db.bucketItem.update({
     where: { id: itemId },
     data: parsed.data.done ? { doneAt: new Date(), doneById: auth.user.id } : { doneAt: null, doneById: null },

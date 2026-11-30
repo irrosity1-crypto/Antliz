@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiUser } from "@/server/auth/guard";
-import { callDto, expireIfStale } from "@/server/calls";
+import { callDto, expireIfStale, settleCallNotification } from "@/server/calls";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { jsonBody } from "@/server/http/request";
@@ -19,5 +19,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ callId: string
     where: { id: callId },
     data: { status: "active", answer: parsed.data.answer, answeredAt: new Date() },
   });
+  void settleCallNotification(active, "").catch(() => {});
   return Response.json({ call: callDto(active, auth.user.id) });
 }

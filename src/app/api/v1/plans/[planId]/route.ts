@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { apiUser } from "@/server/auth/guard";
+import { apiUser, partnerOf } from "@/server/auth/guard";
+import { sendPush } from "@/server/push";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { jsonBody } from "@/server/http/request";
@@ -27,8 +28,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
     await db.plan.update({ where: { id: planId }, data: { ...fields, ...(startsAt ? { startsAt: new Date(startsAt) } : {}) } });
   }
   if (addItem) await db.planItem.create({ data: { planId, text: addItem, position: plan.items.length } });
+  const tell = (body: string) => partnerOf(auth.user.id).then((p) => sendPush(p?.id, { title: `${plan.title} 📅`, body, url: `/plans/${planId}`, tag: `plan-${planId}` }));
+  if (addItem) void tell(`${auth.user.displayName} added "${addItem}" to the to-do list`);
   const toggled = plan.items.find((i) => i.id === toggleItemId);
   if (toggled) await db.planItem.update({ where: { id: toggled.id }, data: { done: !toggled.done } });
+  if (toggled && !toggled.done) void tell(`${auth.user.displayName} ticked off "${toggled.text}" ✅`);
+  if (startsAt || fields.title || fields.location) void tell(`${auth.user.displayName} changed the plan details`);
   if (removeItemId) await db.planItem.deleteMany({ where: { id: removeItemId, planId } });
   return Response.json({ ok: true });
 }

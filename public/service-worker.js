@@ -8,7 +8,7 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v1";
+const VERSION = "az-v2";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
@@ -68,30 +68,63 @@ self.addEventListener("push", (event) => {
   const { title = "Antliz", body = "", url = "/home", tag = "general", icon = "/icons/icon-192.png", badge = "/icons/badge-72.png" } = p;
 
   event.waitUntil((async () => {
-    // Already looking at that exact screen? Don't buzz about what's in front of you.
-    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const target = new URL(url, self.location.origin).pathname;
-    const looking = wins.some((c) => {
-      try { return c.focused && new URL(c.url).pathname === target; } catch (e) { return false; }
-    });
-    if (looking) return;
+    // "close": the call was answered or declined elsewhere, so take the alert away.
+    if (p.kind === "close") {
+      const open = await self.registration.getNotifications({ tag });
+      open.forEach((n) => n.close());
+      return;
+    }
+
+    const isCall = p.kind === "call";
+    if (!isCall) {
+      // Already looking at that exact screen? Don't buzz about what's in front of you.
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const target = new URL(url, self.location.origin).pathname;
+      const looking = wins.some((c) => {
+        try { return c.focused && new URL(c.url).pathname === target; } catch (e) { return false; }
+      });
+      if (looking) return;
+    }
+
     await self.registration.showNotification(title, {
-      body, tag, icon, badge, renotify: true, timestamp: Date.now(), data: { url },
-      vibrate: [80, 40, 80],
+      body, tag, icon, badge,
+      renotify: p.renotify !== false,
+      requireInteraction: Boolean(p.requireInteraction),
+      vibrate: p.vibrate || [80, 40, 80],
+      timestamp: Date.now(),
+      data: { url, callId: p.callId || null },
+      actions: isCall
+        ? [{ action: "answer", title: "Answer" }, { action: "decline", title: "Decline" }]
+        : [],
     });
   })());
 });
 
 self.addEventListener("notificationclick", (event) => {
-  const target = (event.notification.data && event.notification.data.url) || "/home";
+  const data = event.notification.data || {};
+  const target = data.url || "/home";
   event.notification.close();
+
+  // Decline straight from the notification, without opening the app.
+  if (event.action === "decline" && data.callId) {
+    event.waitUntil(fetch("/api/v1/calls/" + data.callId + "/end", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "declined" }),
+    }).catch(() => {}));
+    return;
+  }
+
+  // Answer, or a tap on the notification: open the app, where the call screen
+  // is already waiting with its Answer button.
   event.waitUntil((async () => {
     const url = new URL(target, self.location.origin).href;
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of wins) {
       if ("focus" in c) {
         await c.focus();
-        if ("navigate" in c) { try { await c.navigate(url); } catch (e) {} }
+        if ("navigate" in c && !data.callId) { try { await c.navigate(url); } catch (e) {} }
         return;
       }
     }

@@ -18,6 +18,8 @@ export function BottomNav({ unread }: { unread: number }) {
   // composer. (They also sit inside the page wrapper's stacking context, so
   // z-index alone cannot lift them above this bar.)
   if (isActive(pathname, "/chat") || isActive(pathname, "/vault")) return null;
+  // Inside a game the whole board needs the screen; the page has its own back link.
+  if (pathname.startsWith("/games/")) return null;
 
   return (
     <>

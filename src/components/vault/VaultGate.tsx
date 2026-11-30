@@ -19,7 +19,7 @@ const IDLE_LOCK_MS = 2 * 60 * 1000;
  * this component's memory, so leaving the app, locking the phone, two idle
  * minutes or the panic button all drop it, and nothing is left to reopen with.
  */
-export function VaultGate({ me, partnerName }: { me: { id: string; displayName: string }; partnerName: string }) {
+export function VaultGate({ me, partnerName, partnerAvatarId }: { me: { id: string; displayName: string }; partnerName: string; partnerAvatarId?: string | null }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [key, setKey] = useState<CryptoKey | null>(null);
   const [password, setPassword] = useState("");
@@ -97,7 +97,7 @@ export function VaultGate({ me, partnerName }: { me: { id: string; displayName: 
     }
   }
 
-  if (key) return <VaultRoom cryptoKey={key} me={me} partnerName={partnerName} onLock={lock} />;
+  if (key) return <VaultRoom cryptoKey={key} me={me} partnerName={partnerName} partnerAvatarId={partnerAvatarId} onLock={lock} />;
 
   const field = "w-full rounded-2xl bg-nebula-800 px-4 py-3.5 text-body-lg text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-flame-400";
 

@@ -5,6 +5,7 @@ import { Mic, MicOff, Phone, PhoneOff, SwitchCamera, Video, VideoOff } from "luc
 import { ApiError, api } from "@/lib/api";
 import { createTone, fetchIceServers, gatherComplete, getMedia, type CallDto, type CallKind } from "@/lib/call";
 import { haptics } from "@/motion/haptics";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 type Phase = "idle" | "outgoing" | "incoming" | "connecting" | "active" | "ended";
 
@@ -18,7 +19,7 @@ const RING_TIMEOUT_MS = 45_000;
  * audio and video then travel directly between the phones over WebRTC
  * (DTLS-SRTP encrypted), through Cloudflare's relay only when a network needs it.
  */
-export function CallManager({ partnerName }: { partnerName: string }) {
+export function CallManager({ partnerName, partnerAvatarId }: { partnerName: string; partnerAvatarId?: string | null }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [kind, setKind] = useState<CallKind>("video");
   const [incoming, setIncoming] = useState<CallDto | null>(null);
@@ -338,8 +339,8 @@ export function CallManager({ partnerName }: { partnerName: string }) {
 
       <div className={"relative flex flex-1 flex-col items-center gap-3 px-6 pt-safe " + (showRemoteVideo ? "justify-start pt-16" : "justify-center")}>
         {!showRemoteVideo && (
-          <span className={"grid size-28 place-items-center rounded-full bg-gradient-to-tr from-flame-600 to-flame-400 font-display text-display-lg shadow-lg " + (phase === "incoming" || phase === "outgoing" ? "az-unlocking" : "")}>
-            {partnerName.slice(0, 1).toUpperCase()}
+          <span className={"rounded-full shadow-lg " + (phase === "incoming" || phase === "outgoing" ? "az-unlocking" : "")}>
+            <UserAvatar name={partnerName} avatarId={partnerAvatarId} size={112} />
           </span>
         )}
         <h2 className="font-display text-headline-lg drop-shadow">{partnerName}</h2>

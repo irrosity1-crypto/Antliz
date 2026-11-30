@@ -1,4 +1,4 @@
-import { CalendarHeart, Home, Images, Lock, Mail, MessageCircle, Settings, Sparkles, BookHeart, type LucideIcon } from "lucide-react";
+import { Gamepad2, CalendarHeart, Home, Images, Lock, Mail, MessageCircle, Settings, Sparkles, BookHeart, type LucideIcon } from "lucide-react";
 
 export type NavArea = { href: string; label: string; Icon: LucideIcon; hint?: string };
 
@@ -10,6 +10,7 @@ export const TABS: NavArea[] = [
 ];
 
 export const MORE: NavArea[] = [
+  { href: "/games", label: "Games", Icon: Gamepad2, hint: "8 games to play together" },
   { href: "/memories", label: "Memories", Icon: BookHeart, hint: "Our story, moment by moment" },
   { href: "/letters", label: "Open-when letters", Icon: Mail, hint: "Sealed until the day you choose" },
   { href: "/bucket", label: "Bucket list", Icon: Sparkles, hint: "Things we'll do together" },

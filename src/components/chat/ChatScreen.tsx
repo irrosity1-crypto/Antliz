@@ -16,7 +16,7 @@ import { startCall } from "@/lib/call";
 import { uploadMedia } from "@/lib/upload";
 import type { ChatMessage, MediaRef } from "@/lib/types";
 
-type Props = { me: { id: string; displayName: string }; partner: { id: string; displayName: string } | null };
+type Props = { me: { id: string; displayName: string }; partner: { id: string; displayName: string; avatarId?: string | null } | null };
 
 export function ChatScreen({ me, partner }: Props) {
   const chat = useChat(me.id);
@@ -122,6 +122,7 @@ export function ChatScreen({ me, partner }: Props) {
     <div className="az-wallpaper fixed inset-0 z-[55] flex flex-col">
       <ChatHeader
         name={partner?.displayName ?? "Waiting for them"}
+        avatarId={partner?.avatarId}
         status={chat.offline ? "connecting..." : presence(chat.partner.lastActiveAt, chat.partner.typing)}
         right={
           partner && (

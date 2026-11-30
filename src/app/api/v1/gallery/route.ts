@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { apiUser } from "@/server/auth/guard";
+import { apiUser, partnerOf } from "@/server/auth/guard";
+import { sendPush } from "@/server/push";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { jsonBody } from "@/server/http/request";
@@ -21,5 +22,12 @@ export async function POST(req: Request) {
     data: usable.map((m) => ({ mediaId: m.id, addedById: auth.user.id, album: parsed.data.album || null })),
     skipDuplicates: true,
   });
+  if (usable.length) {
+    const videos = usable.filter((m) => m.mime.startsWith("video/")).length;
+    const photos = usable.length - videos;
+    const what = [photos && `${photos} photo${photos > 1 ? "s" : ""}`, videos && `${videos} video${videos > 1 ? "s" : ""}`].filter(Boolean).join(" and ");
+    const partner = await partnerOf(auth.user.id);
+    void sendPush(partner?.id, { title: `${auth.user.displayName} added ${what} 📸`, body: parsed.data.album ? `To "${parsed.data.album}"` : "Tap to see them in the gallery.", url: "/gallery", tag: "gallery" });
+  }
   return Response.json({ added: usable.length }, { status: 201 });
 }

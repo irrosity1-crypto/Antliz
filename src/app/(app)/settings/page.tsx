@@ -1,5 +1,6 @@
 import { ShieldCheck } from "lucide-react";
 import { AppSetup } from "@/components/shell/AppSetup";
+import { AvatarPicker } from "@/components/settings/AvatarPicker";
 import { PageTitle } from "@/components/shell/PageTitle";
 import { NotificationsCard, PasswordForm, ProfileForm, SignOut } from "@/components/settings/SettingsForms";
 import { requirePair } from "@/server/auth/guard";
@@ -13,6 +14,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageTitle title="Settings" subtitle={`Signed in as @${me.username}`} />
+      <AvatarPicker name={me.displayName} avatarId={me.avatarId} />
       <AppSetup compact />
       <ProfileForm displayName={me.displayName} togetherSince={couple?.togetherSince?.toISOString().slice(0, 10) ?? null} />
       <NotificationsCard />

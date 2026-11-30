@@ -8,7 +8,7 @@ export default async function ChatPage() {
   return (
     <ChatScreen
       me={{ id: me.id, displayName: me.displayName }}
-      partner={partner ? { id: partner.id, displayName: partner.displayName } : null}
+      partner={partner ? { id: partner.id, displayName: partner.displayName, avatarId: partner.avatarId } : null}
     />
   );
 }

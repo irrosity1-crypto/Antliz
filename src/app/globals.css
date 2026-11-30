@@ -469,3 +469,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .az-heart, .az-dot, .az-unlocking { animation: none; }
 }
+
+/* Love Gems: new gems drop into place. */
+@keyframes az-drop { from { transform: translateY(-60%) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.az-gem { animation: az-drop 280ms var(--ll-ease-spring) both; }
+@media (prefers-reduced-motion: reduce) { .az-gem { animation: none; } }

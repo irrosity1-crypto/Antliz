@@ -63,6 +63,8 @@ export async function finishCall(call: Call, status: "ended" | "declined" | "mis
     data: { status: call.answeredAt ? "ended" : status, endedAt: new Date() },
   });
   await logCall(ended);
+  const caller = await db.user.findUnique({ where: { id: ended.callerId }, select: { displayName: true } });
+  await settleCallNotification(ended, caller?.displayName ?? "").catch(() => {});
   return ended;
 }
 
@@ -85,4 +87,49 @@ export function callDto(call: Call, viewerId: string) {
     createdAt: call.createdAt.toISOString(),
     answeredAt: call.answeredAt?.toISOString() ?? null,
   };
+}
+
+// ─── Ringing by notification ──────────────────────────────────────────────────
+// A web app cannot ring like a native call while the phone is locked. The
+// closest honest equivalent: re-send the call notification every few seconds
+// while it is still ringing. Each one buzzes and sounds again, stays on screen
+// until touched, and carries Answer / Decline buttons.
+
+const RING_EVERY_MS = 4500;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function ringLoop(callId: string, callerName: string): Promise<void> {
+  const { sendPush } = await import("@/server/push");
+  const started = Date.now();
+  while (Date.now() - started < RING_MS) {
+    const call = await db.call.findUnique({ where: { id: callId } });
+    if (!call || call.status !== "ringing") return;
+    await sendPush(call.calleeId, {
+      title: `${call.kind === "video" ? "📹" : "📞"} ${callerName} is calling...`,
+      body: `Incoming ${call.kind === "video" ? "video" : "voice"} call · tap to answer`,
+      url: "/home",
+      tag: `call-${callId}`,
+      urgent: true,
+      ttl: 30,
+      extra: { kind: "call", callId, requireInteraction: true, vibrate: [600, 300, 600, 300, 600], renotify: true },
+    });
+    await sleep(RING_EVERY_MS);
+  }
+  const call = await db.call.findUnique({ where: { id: callId } });
+  if (call?.status === "ringing") await finishCall(call, "missed");
+}
+
+/** Take the ringing alert off the callee's screen, or turn it into "Missed call". */
+export async function settleCallNotification(call: Call, callerName: string): Promise<void> {
+  const { sendPush } = await import("@/server/push");
+  const missed = !call.answeredAt && call.status !== "declined";
+  await sendPush(call.calleeId, missed
+    ? {
+        title: `${call.kind === "video" ? "📹" : "📞"} Missed call from ${callerName}`,
+        body: "Tap to call back.",
+        url: "/chat",
+        tag: `call-${call.id}`,
+        extra: { renotify: false },
+      }
+    : { title: "", body: "", url: "/home", tag: `call-${call.id}`, ttl: 60, extra: { kind: "close" } });
 }

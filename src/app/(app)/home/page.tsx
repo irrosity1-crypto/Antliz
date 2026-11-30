@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { CalendarHeart, ChevronRight, Mail } from "lucide-react";
 import { AppSetup } from "@/components/shell/AppSetup";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { DailyQuestion } from "@/components/home/DailyQuestion";
 import { Mood } from "@/components/home/Mood";
 import { Nudge } from "@/components/home/Nudge";
 import { requirePair } from "@/server/auth/guard";
 import { db } from "@/server/db";
-import { daysTogether, nextAnniversary, questionFor, todayKey } from "@/lib/days";
+import { daysTogether, nextAnniversary, todayKey } from "@/lib/days";
+import { CATEGORIES } from "@/lib/questions";
+import { questionForDay } from "@/server/daily";
 import { APP_NAME } from "@/lib/brand";
 
 export const metadata = { title: APP_NAME };
@@ -25,6 +28,7 @@ export default async function Home() {
   const day = todayKey();
   const startOfToday = new Date(Date.now() - 24 * 3_600_000);
 
+  const question = await questionForDay(day);
   const [couple, nextPlan, answers, nudges, letters, recent, memories] = await Promise.all([
     db.couple.findUnique({ where: { id: 1 } }),
     db.plan.findFirst({ where: { startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" } }),
@@ -49,6 +53,10 @@ export default async function Home() {
   return (
     <>
       <header className="flex flex-col items-center gap-2 pt-10 text-center">
+        <Link href="/settings" className="mb-2 flex items-center -space-x-3" aria-label="Profile pictures">
+          <UserAvatar name={me.displayName} avatarId={me.avatarId} size={64} ring />
+          <UserAvatar name={partner?.displayName ?? "?"} avatarId={partner?.avatarId} size={64} ring />
+        </Link>
         <p className="text-label-md uppercase tracking-widest text-ink-muted">{me.displayName} <span className="az-emoji">❤️</span> {partner?.displayName ?? "..."}</p>
         {since ? (
           <>
@@ -102,7 +110,7 @@ export default async function Home() {
         </Link>
       )}
 
-      <DailyQuestion question={questionFor(day)} mine={mineAnswer} theirs={mineAnswer ? theirAnswer : null} theyAnswered={Boolean(theirAnswer)} partnerName={partnerName} />
+      <DailyQuestion question={question.text} category={CATEGORIES[question.category]} canShuffle={answers.length === 0} mine={mineAnswer} theirs={mineAnswer ? theirAnswer : null} theyAnswered={Boolean(theirAnswer)} partnerName={partnerName} />
 
       {onThisDay.length > 0 && (
         <section className="flex flex-col gap-3 rounded-3xl bg-amber-50 p-5 shadow-sm">

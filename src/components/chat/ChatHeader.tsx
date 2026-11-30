@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
-export function ChatHeader({ name, status, back = "/home", dark = false, right }: { name: string; status: string; back?: string; dark?: boolean; right?: ReactNode }) {
+export function ChatHeader({ name, status, avatarId, back = "/home", dark = false, right }: { name: string; status: string; avatarId?: string | null; back?: string; dark?: boolean; right?: ReactNode }) {
   return (
     <header className={"flex shrink-0 items-center gap-2 px-2 pb-2 pt-safe shadow-sm backdrop-blur-xl " + (dark ? "bg-nebula-900/90 text-white" : "bg-surface/90 text-ink")}>
       <Link href={back} aria-label="Back" className="mt-2 grid size-10 place-items-center rounded-full"><ChevronLeft size={24} /></Link>
-      <span className="mt-2 grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-nebula-400 to-flame-300 font-display text-title-md text-white">
-        {name.slice(0, 1).toUpperCase()}
-      </span>
+      <span className="mt-2"><UserAvatar name={name} avatarId={avatarId} /></span>
       <div className="mt-2 flex min-w-0 flex-1 flex-col">
         <span className="truncate text-title-md">{name}</span>
         <span className={"truncate text-body-sm " + (status === "typing..." ? "text-accent" : dark ? "text-white/60" : "text-ink-muted")}>{status || " "}</span>

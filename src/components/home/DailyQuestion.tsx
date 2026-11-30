@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock } from "lucide-react";
+import { Lock, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 
 /** Their answer stays hidden until you've answered too: no copying. */
-export function DailyQuestion({ question, mine, theirs, theyAnswered, partnerName }: {
+export function DailyQuestion({ question, category, canShuffle, mine, theirs, theyAnswered, partnerName }: {
   question: string;
+  category: { label: string; emoji: string };
+  canShuffle: boolean;
   mine: string | null;
   theirs: string | null;
   theyAnswered: boolean;
@@ -29,7 +31,23 @@ export function DailyQuestion({ question, mine, theirs, theyAnswered, partnerNam
 
   return (
     <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-sm">
-      <span className="text-label-md uppercase text-accent">Today&apos;s question</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-label-md uppercase text-accent">Today&apos;s question</span>
+        <span className="flex items-center gap-2">
+          <span className="rounded-full bg-accent-tint px-2.5 py-1 text-label-sm text-accent"><span className="az-emoji">{category.emoji}</span> {category.label}</span>
+          {canShuffle && (
+            <button
+              type="button"
+              aria-label="Different question"
+              disabled={busy}
+              onClick={async () => { setBusy(true); await api("/question/shuffle", { method: "POST" }).catch(() => {}); setBusy(false); router.refresh(); }}
+              className="grid size-8 place-items-center rounded-full bg-surface-low text-ink-secondary"
+            >
+              <Shuffle size={15} />
+            </button>
+          )}
+        </span>
+      </div>
       <h2 className="font-display text-headline-sm text-ink">{question}</h2>
       {mine ? (
         <div className="flex flex-col gap-3">

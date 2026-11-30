@@ -26,6 +26,10 @@ export type PushMessage = {
   url: string;
   tag: string;
   urgent?: boolean;
+  /** Seconds the push service may hold it for an offline phone (default a day). */
+  ttl?: number;
+  /** Extra fields the service worker understands: call buttons, close, vibration. */
+  extra?: Record<string, unknown>;
 };
 
 function toSubscription(row: { endpoint: string; keys: unknown }): WebPushSubscription | null {
@@ -40,8 +44,10 @@ export async function sendPush(userId: string | null | undefined, message: PushM
   try {
     const rows = await db.pushSubscription.findMany({ where: { userId } });
     const dead: string[] = [];
+    const { extra, ttl, ...rest } = message;
     const payload = JSON.stringify({
-      ...message,
+      ...rest,
+      ...extra,
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-72.png",
     });
@@ -51,7 +57,7 @@ export async function sendPush(userId: string | null | undefined, message: PushM
         if (!sub) return void dead.push(row.id);
         try {
           await webpush.sendNotification(sub, payload, {
-            TTL: 24 * 60 * 60,
+            TTL: ttl ?? 24 * 60 * 60,
             urgency: message.urgent ? "high" : "normal",
             topic: message.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "general",
           });

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { apiUser } from "@/server/auth/guard";
+import { apiUser, partnerOf } from "@/server/auth/guard";
+import { sendPush } from "@/server/push";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { jsonBody } from "@/server/http/request";
@@ -20,6 +21,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ messageId: str
   if (!parsed.data.emoji || existing?.emoji === parsed.data.emoji) {
     if (existing) await db.reaction.delete({ where: key });
   } else {
+    if (msg.authorId !== auth.user.id) {
+      const partner = await partnerOf(auth.user.id);
+      const what = msg.body ? `"${msg.body.slice(0, 60)}"` : "your photo";
+      void sendPush(partner?.id, { title: `${auth.user.displayName} reacted ${parsed.data.emoji}`, body: `to ${what}`, url: "/chat", tag: "reaction" });
+    }
     await db.reaction.upsert({
       where: key,
       create: { messageId, userId: auth.user.id, emoji: parsed.data.emoji },

@@ -1,11 +1,14 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { apiUser, partnerOf } from "@/server/auth/guard";
-import { callDto, expireIfStale, finishCall } from "@/server/calls";
+import { callDto, expireIfStale, finishCall, ringLoop } from "@/server/calls";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { guard } from "@/server/http/rate-limit";
 import { jsonBody } from "@/server/http/request";
-import { sendPush } from "@/server/push";
+
+// Long enough for the ringing loop that runs after the response is sent.
+export const maxDuration = 60;
 
 const Body = z.object({ kind: z.enum(["audio", "video"]), offer: z.string().min(10).max(60_000) });
 
@@ -36,12 +39,6 @@ export async function POST(req: Request) {
   const call = await db.call.create({
     data: { callerId: me.id, calleeId: partner.id, kind: parsed.data.kind, offer: parsed.data.offer },
   });
-  void sendPush(partner.id, {
-    title: `${me.displayName} is ${call.kind === "video" ? "video " : ""}calling you`,
-    body: "Tap to answer",
-    url: "/home",
-    tag: "call",
-    urgent: true,
-  });
+  after(() => ringLoop(call.id, me.displayName));
   return Response.json({ call: callDto(call, me.id) }, { status: 201 });
 }

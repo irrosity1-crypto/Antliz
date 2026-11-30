@@ -20,6 +20,8 @@ model User {
   username     String   @unique
   displayName  String
   passwordHash String
+  /// Media id of the profile picture.
+  avatarId     String?
   createdAt    DateTime @default(now())
   lastActiveAt DateTime @default(now())
 
@@ -317,4 +319,39 @@ model Call {
   updatedAt  DateTime  @updatedAt
 
   @@index([calleeId, status])
+}
+
+// ─── Daily question picks ─────────────────────────────────────────────────────
+// One row per day, so both of you get the same question and none ever repeats.
+model DailyPick {
+  day         String   @id
+  questionKey String   @unique
+  createdAt   DateTime @default(now())
+}
+
+// ─── Games ────────────────────────────────────────────────────────────────────
+model Game {
+  id          String   @id @default(cuid())
+  kind        String   // "knowme" | "tictactoe"
+  createdById String
+  state       Json
+  status      String   @default("open") // open | done
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([kind, status])
+}
+
+
+/// Per-person progress through a levelled game: the highest unlocked level and
+/// the best star rating earned on each level ({"1": 3, "2": 1, ...}).
+model GameProgress {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  level     Int      @default(1)
+  stars     Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, kind])
 }

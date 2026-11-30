@@ -14,14 +14,14 @@ import { useVault, type Plain } from "@/hooks/useVault";
 import { ApiError, api } from "@/lib/api";
 import { decryptMeta, rewrapVault, type FileMeta } from "@/lib/vault-crypto";
 
-type Props = { cryptoKey: CryptoKey; me: { id: string; displayName: string }; partnerName: string; onLock: () => void };
+type Props = { cryptoKey: CryptoKey; me: { id: string; displayName: string }; partnerName: string; partnerAvatarId?: string | null; onLock: () => void };
 
 /**
  * The inside of the vault: a dark, end-to-end encrypted chat for the things
  * that are only for each other. Same feel as the main chat, but every byte the
  * server holds is ciphertext.
  */
-export function VaultRoom({ cryptoKey, me, partnerName, onLock }: Props) {
+export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock }: Props) {
   const router = useRouter();
   const vault = useVault(cryptoKey, me.id, onLock);
   const scroller = useRef<HTMLDivElement>(null);
@@ -95,6 +95,7 @@ export function VaultRoom({ cryptoKey, me, partnerName, onLock }: Props) {
       <ChatHeader
         dark
         name={`${partnerName} · Vault`}
+        avatarId={partnerAvatarId}
         status={presence(vault.partner.lastActiveAt, vault.partner.typing)}
         right={
           <>
