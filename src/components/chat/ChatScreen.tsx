@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Loader2 } from "lucide-react";
+import { ArrowDown, Loader2, Phone, Video } from "lucide-react";
 import { ActionSheet, type Action } from "@/components/chat/ActionSheet";
 import { Bubble } from "@/components/chat/Bubble";
 import { ChatHeader, DayChip, TypingBubble } from "@/components/chat/ChatHeader";
@@ -12,6 +12,7 @@ import type { TickState } from "@/components/chat/Ticks";
 import { Lightbox, type LightboxItem } from "@/components/ui/Lightbox";
 import { useChat } from "@/hooks/useChat";
 import { api } from "@/lib/api";
+import { startCall } from "@/lib/call";
 import { uploadMedia } from "@/lib/upload";
 import type { ChatMessage, MediaRef } from "@/lib/types";
 
@@ -122,6 +123,14 @@ export function ChatScreen({ me, partner }: Props) {
       <ChatHeader
         name={partner?.displayName ?? "Waiting for them"}
         status={chat.offline ? "connecting..." : presence(chat.partner.lastActiveAt, chat.partner.typing)}
+        right={
+          partner && (
+            <>
+              <button type="button" aria-label="Video call" onClick={() => startCall("video")} className="grid size-10 place-items-center rounded-full text-accent"><Video size={22} /></button>
+              <button type="button" aria-label="Voice call" onClick={() => startCall("audio")} className="grid size-10 place-items-center rounded-full text-accent"><Phone size={20} /></button>
+            </>
+          )
+        }
       />
 
       <div

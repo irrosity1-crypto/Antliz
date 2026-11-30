@@ -298,3 +298,23 @@ model VaultMedia {
   createdAt  DateTime      @default(now())
   deletedAt  DateTime?
 }
+
+// ─── Calls ────────────────────────────────────────────────────────────────────
+// Signalling for voice and video calls. The media itself flows phone to phone
+// (WebRTC, encrypted); these rows only carry the two connection descriptions.
+
+model Call {
+  id         String    @id @default(cuid())
+  callerId   String
+  calleeId   String
+  kind       String    // "audio" | "video"
+  status     String    @default("ringing") // ringing | active | ended | declined | missed
+  offer      String?
+  answer     String?
+  createdAt  DateTime  @default(now())
+  answeredAt DateTime?
+  endedAt    DateTime?
+  updatedAt  DateTime  @updatedAt
+
+  @@index([calleeId, status])
+}
