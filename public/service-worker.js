@@ -8,7 +8,7 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v4";
+const VERSION = "az-v5";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
@@ -128,7 +128,10 @@ self.addEventListener("notificationclick", (event) => {
   // Answer, or a tap on the notification: open the app, where the call screen
   // is already waiting with its Answer button.
   event.waitUntil((async () => {
-    const url = new URL(target, self.location.origin).href;
+    // Tagged so a fresh launch from a notification opens right here instead of home.
+    const u = new URL(target, self.location.origin);
+    u.searchParams.set("src", "notification");
+    const url = u.href;
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of wins) {
       if ("focus" in c) {

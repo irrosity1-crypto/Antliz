@@ -11,7 +11,7 @@ export function MemoryPhotos({ media }: { media: MediaRef[] }) {
     <>
       <div className={"grid gap-1.5 " + (media.length === 1 ? "" : media.length === 2 ? "grid-cols-2" : "grid-cols-3")}>
         {media.slice(0, 6).map((m, i) => (
-          <button key={m.id} type="button" onClick={() => setOpen(i)} className={"relative overflow-hidden rounded-2xl bg-surface-elevated " + (media.length === 1 ? "aspect-[4/3]" : "aspect-square")}>
+          <button data-photo key={m.id} type="button" onClick={() => setOpen(i)} className={"relative overflow-hidden rounded-2xl bg-surface-elevated " + (media.length === 1 ? "aspect-[4/3]" : "aspect-square")}>
             {m.mime.startsWith("video/") ? (
               <>
                 <video src={`${m.url}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" />

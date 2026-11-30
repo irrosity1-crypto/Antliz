@@ -1,6 +1,9 @@
+import { Suspense } from "react";
 import { CallManager } from "@/components/call/CallManager";
 import { Bell } from "@/components/shell/Bell";
 import { BottomNav } from "@/components/shell/BottomNav";
+import { LaunchHome } from "@/components/shell/LaunchHome";
+import { ScrollFx } from "@/components/fx/ScrollFx";
 import { requirePair } from "@/server/auth/guard";
 import { db } from "@/server/db";
 
@@ -18,6 +21,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {children}
       </main>
       <BottomNav unread={unread} />
+      <ScrollFx />
+      <Suspense fallback={null}><LaunchHome /></Suspense>
       {partner && <CallManager partnerName={partner.displayName} partnerAvatarId={partner.avatarId} />}
     </div>
   );

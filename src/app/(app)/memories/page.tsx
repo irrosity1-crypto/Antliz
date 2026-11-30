@@ -42,7 +42,7 @@ export default async function MemoriesPage() {
             lastYear = year;
             const media = m.media.filter((x) => !x.media.deletedAt).map((x) => mediaRef(x.media));
             return (
-              <li key={m.id} id={m.id} className="relative flex flex-col gap-3">
+              <li data-reveal key={m.id} id={m.id} className="relative flex flex-col gap-3">
                 {showYear && <span className="-ml-5 -translate-x-1/2 self-start rounded-full bg-accent px-3 py-1 text-label-md text-on-accent">{year}</span>}
                 <span aria-hidden className="absolute -left-[1.72rem] top-[1.4rem] size-3 rounded-full bg-accent ring-4 ring-[var(--ll-bg)]" style={{ top: showYear ? "3.6rem" : "1.4rem" }} />
                 <article className="flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-sm">

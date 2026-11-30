@@ -58,7 +58,7 @@ export function BucketList({ items: initial }: { items: Item[] }) {
         </div>
       </form>
 
-      <ul className="flex flex-col gap-2">
+      <ul data-reveal-stagger className="flex flex-col gap-2">
         {todo.map((i) => (
           <li key={i.id} className="flex items-center gap-3 rounded-3xl bg-surface p-3 pr-4 shadow-sm">
             <span className="az-emoji grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-50 text-2xl">{i.emoji}</span>

@@ -29,7 +29,7 @@ export default async function LettersPage() {
       ) : (
         <>
           {forMe.length > 0 && (
-            <section className="flex flex-col gap-2">
+            <section data-reveal className="flex flex-col gap-2">
               <h2 className="text-label-md uppercase text-ink-muted">For you</h2>
               {forMe.map((l) => {
                 const ready = l.openOn <= now;
@@ -49,7 +49,7 @@ export default async function LettersPage() {
             </section>
           )}
           {fromMe.length > 0 && (
-            <section className="flex flex-col gap-2">
+            <section data-reveal className="flex flex-col gap-2">
               <h2 className="text-label-md uppercase text-ink-muted">You wrote</h2>
               {fromMe.map((l) => (
                 <Link key={l.id} href={`/letters/${l.id}`} className="flex items-center gap-4 rounded-3xl bg-surface p-4 shadow-sm">

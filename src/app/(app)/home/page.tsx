@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CalendarHeart, ChevronRight, Mail } from "lucide-react";
 import { AppSetup } from "@/components/shell/AppSetup";
-import { UserAvatar } from "@/components/ui/UserAvatar";
+import { AvatarView } from "@/components/ui/AvatarView";
+import { HeartCoin, HeroTilt } from "@/components/fx/HeroTilt";
 import { DailyQuestion } from "@/components/home/DailyQuestion";
 import { Mood } from "@/components/home/Mood";
 import { Nudge } from "@/components/home/Nudge";
@@ -57,22 +58,22 @@ export default async function Home() {
     <>
       {/* The hero: a warm gradient that runs up behind the bell, soft light,
           slowly floating hearts, and the two of you at the centre. */}
-      <header className="relative -mx-4 -mt-[4.5rem] overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-flame-100 via-dawn-50 to-amber-100 px-6 pb-5 pt-[calc(env(safe-area-inset-top)+4.25rem)] text-center text-ink shadow-md">
-        <span aria-hidden className="pointer-events-none absolute -left-16 -top-10 size-48 rounded-full bg-white/60 blur-3xl" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-20 -right-10 size-56 rounded-full bg-nebula-200/50 blur-3xl" />
+      <header data-parallax-root className="relative -mx-4 -mt-[4.5rem] overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-flame-100 via-dawn-50 to-amber-100 px-6 pb-5 pt-[calc(env(safe-area-inset-top)+4.25rem)] text-center text-ink shadow-md">
+        <span aria-hidden data-parallax="0.35" className="pointer-events-none absolute -left-16 -top-10 size-48 rounded-full bg-white/60 blur-3xl" />
+        <span aria-hidden data-parallax="-0.25" className="pointer-events-none absolute -bottom-20 -right-10 size-56 rounded-full bg-nebula-200/50 blur-3xl" />
         <span aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.12] [background-image:radial-gradient(var(--flame-300)_1.5px,transparent_1.5px)] [background-size:18px_18px]" />
         {["left-[8%] top-[30%]", "right-[10%] top-[22%]", "left-[18%] bottom-[18%]", "right-[20%] bottom-[26%]", "left-[48%] top-[12%]"].map((pos, i) => (
-          <span key={pos} aria-hidden className={"az-emoji az-drift pointer-events-none absolute text-base opacity-50 " + pos} style={{ animationDelay: `${i * 1.3}s` }}>
-            {i % 2 ? "✨" : "💗"}
+          <span key={pos} aria-hidden data-parallax={i % 2 ? "0.6" : "0.9"} className={"pointer-events-none absolute " + pos}>
+            <span className="az-emoji az-drift block text-base opacity-50" style={{ animationDelay: `${i * 1.3}s` }}>{i % 2 ? "✨" : "💗"}</span>
           </span>
         ))}
 
-        <div className="relative flex flex-col items-center gap-1.5">
-          <Link href="/settings" className="mb-1 flex items-center" aria-label="Profile pictures">
-            <span className="rounded-full bg-white p-0.5 shadow-sm"><UserAvatar name={me.displayName} avatarId={me.avatarId} size={56} /></span>
-            <span className="az-emoji az-beat -mx-2 z-10 grid size-8 place-items-center rounded-full bg-white text-base shadow-md">❤️</span>
-            <span className="rounded-full bg-white p-0.5 shadow-sm"><UserAvatar name={partner?.displayName ?? "?"} avatarId={partner?.avatarId} size={56} /></span>
-          </Link>
+        <HeroTilt className="relative flex flex-col items-center gap-1.5">
+          <div className="mb-1 flex items-center">
+            <AvatarView mine name={me.displayName} avatarId={me.avatarId} size={56} className="bg-white p-0.5 shadow-sm" />
+            <HeartCoin days={since ? daysTogether(since) : null} />
+            {partner ? <AvatarView name={partner.displayName} avatarId={partner.avatarId} size={56} className="bg-white p-0.5 shadow-sm" /> : <span className="size-[60px] rounded-full bg-white/70" />}
+          </div>
           <p className="text-label-sm uppercase tracking-[0.25em] text-ink-secondary">{me.displayName} &amp; {partner?.displayName ?? "..."}</p>
           {since ? (
             <>
@@ -92,13 +93,13 @@ export default async function Home() {
               <Link href="/settings" className="rounded-full bg-white/80 px-4 py-1.5 text-label-lg text-ink shadow-sm">Set the day you got together</Link>
             </>
           )}
-        </div>
+        </HeroTilt>
       </header>
 
       <AppSetup />
 
       {letters > 0 && (
-        <Link href="/letters" className="ll-rise flex items-center gap-4 rounded-3xl bg-nebula-100 p-4 shadow-sm">
+        <Link data-reveal href="/letters" className="ll-rise flex items-center gap-4 rounded-3xl bg-nebula-100 p-4 shadow-sm">
           <span className="grid size-11 place-items-center rounded-full bg-nebula-500 text-white"><Mail size={20} /></span>
           <span className="flex-1 text-title-md text-nebula-800">{letters === 1 ? "A letter is ready to open 💌" : `${letters} letters are ready to open 💌`}</span>
           <ChevronRight className="text-nebula-500" />
@@ -113,7 +114,7 @@ export default async function Home() {
       />
 
       {nextPlan ? (
-        <Link href={`/plans/${nextPlan.id}`} className="flex items-center gap-4 rounded-3xl bg-surface p-5 shadow-sm">
+        <Link data-reveal href={`/plans/${nextPlan.id}`} className="flex items-center gap-4 rounded-3xl bg-surface p-5 shadow-sm">
           <span className="grid size-12 place-items-center rounded-2xl bg-amber-100 text-amber-700"><CalendarHeart /></span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-label-md uppercase text-amber-700">Next up · {countdown(nextPlan.startsAt)}</span>
@@ -122,7 +123,7 @@ export default async function Home() {
           <ChevronRight className="text-ink-muted" />
         </Link>
       ) : (
-        <Link href="/plans/new" className="flex items-center gap-4 rounded-3xl border-2 border-dashed border-line p-5 text-ink-secondary">
+        <Link data-reveal href="/plans/new" className="flex items-center gap-4 rounded-3xl border-2 border-dashed border-line p-5 text-ink-secondary">
           <CalendarHeart /> Plan your next date
         </Link>
       )}
@@ -130,7 +131,7 @@ export default async function Home() {
       <DailyQuestion question={question.text} category={CATEGORIES[question.category]} canShuffle={answers.length === 0} mine={mineAnswer} theirs={mineAnswer ? theirAnswer : null} theyAnswered={Boolean(theirAnswer)} partnerName={partnerName} />
 
       {onThisDay.length > 0 && (
-        <section className="flex flex-col gap-3 rounded-3xl bg-amber-50 p-5 shadow-sm">
+        <section data-reveal className="flex flex-col gap-3 rounded-3xl bg-amber-50 p-5 shadow-sm">
           <span className="text-label-md uppercase text-amber-700">On this day</span>
           {onThisDay.map((m) => (
             <Link key={m.id} href={`/memories#${m.id}`} className="flex items-center gap-3">
@@ -142,7 +143,7 @@ export default async function Home() {
         </section>
       )}
 
-      <section className="flex flex-col gap-3">
+      <section data-reveal className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-headline-sm">Our memories</h2>
           <Link href={memories.length ? "/memories" : "/memories/new"} className="text-label-lg text-accent">{memories.length ? "See all" : "Add one"}</Link>
@@ -152,7 +153,7 @@ export default async function Home() {
             <span className="az-emoji text-3xl">{"\u{1F4F8}"}</span> Save your first memory together
           </Link>
         ) : (
-          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+          <div data-reveal-stagger className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
             {memories.slice(0, 8).map((m) => {
               const cover = m.media[0]?.media;
               const photo = cover && !cover.deletedAt && cover.mime.startsWith("image/") ? cover.id : null;
@@ -177,14 +178,14 @@ export default async function Home() {
       </section>
 
       {recent.length > 0 && (
-        <section className="flex flex-col gap-3">
+        <section data-reveal className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-headline-sm">Latest photos</h2>
             <Link href="/gallery" className="text-label-lg text-accent">See all</Link>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {recent.map((g) => (
-              <Link key={g.id} href="/gallery" className="aspect-square overflow-hidden rounded-2xl bg-surface-elevated">
+              <Link data-photo key={g.id} href="/gallery" className="aspect-square overflow-hidden rounded-2xl bg-surface-elevated">
                 {g.media.mime.startsWith("video/") ? (
                   <video src={`/api/v1/media/${g.mediaId}#t=0.1`} muted playsInline preload="metadata" className="size-full object-cover" />
                 ) : (

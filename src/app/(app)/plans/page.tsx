@@ -32,7 +32,7 @@ export default async function PlansPage() {
       {upcoming.length === 0 ? (
         <EmptyState icon={<CalendarHeart size={22} />} title="Nothing planned yet" body="Plan a date night, a trip, or mark an anniversary. You'll both get a countdown." action={<Link href="/plans/new" className={buttonClasses()}>Make a plan</Link>} />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul data-reveal-stagger className="flex flex-col gap-3">
           {upcoming.map((p) => {
             const c = categoryOf(p.category);
             const done = p.items.filter((i) => i.done).length;
@@ -58,7 +58,7 @@ export default async function PlansPage() {
         </ul>
       )}
       {past.length > 0 && (
-        <section className="flex flex-col gap-2">
+        <section data-reveal className="flex flex-col gap-2">
           <h2 className="text-label-md uppercase text-ink-muted">Been there, done that</h2>
           {past.map((p) => (
             <Link key={p.id} href={`/plans/${p.id}`} className="flex items-center gap-3 rounded-2xl px-2 py-2 text-ink-secondary">

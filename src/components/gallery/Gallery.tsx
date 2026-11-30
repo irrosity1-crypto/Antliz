@@ -132,7 +132,7 @@ export function Gallery({ items: initial }: { items: GalleryEntry[] }) {
             <h2 className="text-label-md uppercase text-ink-muted">{label}</h2>
             <div className="grid grid-cols-3 gap-1 sm:grid-cols-4">
               {entries.map(({ entry, index }) => (
-                <div key={entry.id} className="group relative aspect-square overflow-hidden rounded-xl bg-surface-elevated">
+                <div data-photo key={entry.id} className="group relative aspect-square overflow-hidden rounded-xl bg-surface-elevated">
                   <button type="button" onClick={() => setOpen(index)} className="size-full">
                     {entry.media.mime.startsWith("video/") ? (
                       <>

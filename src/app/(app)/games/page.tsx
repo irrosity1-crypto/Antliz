@@ -56,7 +56,7 @@ export default async function GamesPage() {
           ))}
         </section>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div data-reveal-stagger className="grid grid-cols-2 gap-3">
         {GAMES.map((g) => (
           <Link key={g.slug} href={`/games/${g.slug}`} className={"flex min-h-40 flex-col justify-between gap-3 rounded-3xl bg-gradient-to-br p-4 text-white shadow-md transition-transform active:scale-[0.98] " + g.tone}>
             <span className="az-emoji text-4xl">{g.emoji}</span>
