@@ -21,9 +21,9 @@ export default async function GamePage({ params }: { params: Promise<{ slug: str
     knowme: <KnowMe {...people} />,
     thisorthat: <ThisOrThat {...people} />,
     tictactoe: <TicTacToe {...people} />,
-    truthordare: <TruthOrDare partnerName={people.partner.name} />,
-    lovedice: <LoveDice partnerName={people.partner.name} />,
-    lovewheel: <LoveWheel partnerName={people.partner.name} />,
+    truthordare: <TruthOrDare partnerName={people.partner.name} myName={people.me.name} />,
+    lovedice: <LoveDice partnerName={people.partner.name} myName={people.me.name} />,
+    lovewheel: <LoveWheel partnerName={people.partner.name} myName={people.me.name} />,
     memory: <MemoryLevels {...people} />,
     emojiquiz: <EmojiLevels {...people} />,
   }[meta.slug];

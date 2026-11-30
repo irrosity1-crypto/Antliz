@@ -3,7 +3,9 @@ import { db } from "@/server/db";
 import { presignView } from "@/server/media/r2";
 
 /** Where a notification came from, from the screen it opens. */
-export function sourceOf(url: string): string {
+export function sourceOf(url: string, tag = ""): string {
+  if (tag.startsWith("call")) return "📞 Calls";
+  if (url.startsWith("/home")) return "🏠 Us";
   if (url.startsWith("/chat")) return "💬 Chat";
   if (url.startsWith("/vault")) return "🔒 Vault";
   if (url.startsWith("/games")) return "🎮 Games";
@@ -95,7 +97,7 @@ export async function sendPush(userId: string | null | undefined, message: PushM
       ...extra,
       unread,
       image,
-      source: sourceOf(message.url),
+      source: sourceOf(message.url, message.tag),
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-72.png",
     });

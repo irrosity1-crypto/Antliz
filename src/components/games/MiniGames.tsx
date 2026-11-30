@@ -5,7 +5,7 @@ import { Lock, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { confetti } from "@/lib/confetti";
-import { sendToChat, usePlayLevel } from "@/lib/game-client";
+import { sendCard, usePlayLevel } from "@/lib/game-client";
 import { TTT_GAMES_PER_MODE, TTT_MODES, type GameDto, type TicTacToeState } from "@/lib/games";
 import { haptics } from "@/motion/haptics";
 
@@ -267,17 +267,13 @@ const DECK: Record<Deck, { truth: string[]; dare: string[] }> = {
   },
 };
 
-/** Which decks are open at which level: new ones every 5 cards you play. */
-const UNLOCK: Record<Deck, number> = { sweet: 1, funny: 2, spicy: 3, wild: 5 };
 const LABEL: Record<Deck, string> = { sweet: "💗 Sweet", funny: "😂 Funny", spicy: "🔥 Spicy", wild: "😈 Wild" };
 
-export function TruthOrDare({ partnerName }: { partnerName: string }) {
-  const { progress, tick, toNext } = usePlayLevel("truthordare");
+/** Every deck is open: pick the one that matches your mood tonight. */
+export function TruthOrDare({ partnerName, myName }: { partnerName: string; myName: string }) {
   const [deck, setDeck] = useState<Deck>("sweet");
   const [card, setCard] = useState<{ type: "truth" | "dare"; text: string } | null>(null);
-  const [sent, setSent] = useState(false);
-  const [levelUp, setLevelUp] = useState(false);
-  const level = progress?.level ?? 1;
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
 
   function draw(type: "truth" | "dare") {
     haptics.tap();
@@ -285,23 +281,35 @@ export function TruthOrDare({ partnerName }: { partnerName: string }) {
     let text = pool[Math.floor(Math.random() * pool.length)]!;
     if (pool.length > 1) while (text === card?.text) text = pool[Math.floor(Math.random() * pool.length)]!;
     setCard({ type, text });
-    setSent(false);
-    void tick().then((up) => { if (up) { setLevelUp(true); confetti(); } });
+    setState("idle");
+  }
+
+  // The card goes into the chat as a picture, with a short caption so the
+  // notification says what it is.
+  async function send() {
+    if (!card) return;
+    setState("sending");
+    try {
+      await sendCard(
+        "truthordare",
+        { title: card.type === "truth" ? "TRUTH" : "DARE", tone: card.type === "dare" ? "flame" : "nebula", text: card.text, deck: LABEL[deck], from: myName },
+        card.type === "truth" ? "🤔 Truth for you" : "🔥 Dare for you",
+      );
+      setState("sent");
+      haptics.successTick();
+    } catch {
+      setState("failed");
+    }
   }
 
   return (
     <section className="flex flex-col items-center gap-5">
-      <p className="text-body-sm text-ink-muted">Level {level}{toNext ? ` · ${toNext} more card${toNext === 1 ? "" : "s"} to level ${level + 1}` : ""}</p>
-      {levelUp && <p className="ll-rise rounded-full bg-amber-100 px-4 py-1.5 text-label-lg text-amber-800">🎉 Level up! New cards may be unlocked</p>}
       <div className="flex flex-wrap justify-center gap-2">
-        {(Object.keys(DECK) as Deck[]).map((k) => {
-          const locked = level < UNLOCK[k];
-          return (
-            <button key={k} type="button" disabled={locked} onClick={() => setDeck(k)} className={"az-emoji flex items-center gap-1 rounded-full px-4 py-2 text-label-lg " + (deck === k ? "bg-accent text-on-accent" : locked ? "bg-surface-high text-ink-muted" : "bg-surface text-ink-secondary shadow-sm")}>
-              {locked && <Lock size={12} />}{LABEL[k]}{locked ? ` · Lv ${UNLOCK[k]}` : ""}
-            </button>
-          );
-        })}
+        {(Object.keys(DECK) as Deck[]).map((k) => (
+          <button key={k} type="button" onClick={() => setDeck(k)} className={"az-emoji rounded-full px-4 py-2 text-label-lg " + (deck === k ? "bg-accent text-on-accent" : "bg-surface text-ink-secondary shadow-sm")}>
+            {LABEL[k]}
+          </button>
+        ))}
       </div>
       <div className={"ll-rise flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-3xl p-8 text-center shadow-lg " + (card?.type === "dare" ? "bg-gradient-to-br from-flame-500 to-flame-400 text-white" : "bg-surface text-ink")} key={card?.text ?? "empty"}>
         {card ? (
@@ -310,20 +318,16 @@ export function TruthOrDare({ partnerName }: { partnerName: string }) {
             <p className="font-display text-headline-md">{card.text}</p>
           </>
         ) : (
-          <p className="text-body-lg text-ink-secondary">Pick truth or dare, then send it to {partnerName} 😉{deck === "spicy" || deck === "wild" ? " Only what you're both comfortable with, and you can always skip." : ""}</p>
+          <p className="text-body-lg text-ink-secondary">
+            Pick a mood, draw truth or dare, then send it to {partnerName} 😉
+            {deck === "spicy" || deck === "wild" ? " Only what you're both comfortable with, and you can always skip." : ""}
+          </p>
         )}
       </div>
       {card && (
-        <Button
-          variant="secondary"
-          className="w-full"
-          disabled={sent}
-          onClick={async () => {
-            await sendToChat(`${card.type === "truth" ? "🤔 Truth" : "🔥 Dare"} for you: ${card.text}`).catch(() => {});
-            setSent(true);
-          }}
-        >
-          <Send size={17} /> {sent ? `Sent to ${partnerName} in chat` : `Send to ${partnerName}`}
+        <Button variant="secondary" className="w-full" disabled={state === "sending" || state === "sent"} onClick={() => void send()}>
+          <Send size={17} />
+          {state === "sending" ? "Sending the card..." : state === "sent" ? `Card sent to ${partnerName} 💌` : state === "failed" ? "Didn't send. Try again" : `Send card to ${partnerName}`}
         </Button>
       )}
       <div className="flex w-full gap-3">

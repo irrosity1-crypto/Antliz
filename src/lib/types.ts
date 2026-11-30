@@ -17,7 +17,10 @@ export type ChatMessage = {
   seq: number;
   authorId: string;
   body: string | null;
-  replyTo: { id: string; authorId: string; excerpt: string } | null;
+  /** The quoted message; mediaId is its first photo, shown as a thumbnail. */
+  replyTo: { id: string; authorId: string; excerpt: string; mediaId: string | null } | null;
+  /** Where it came from when not typed in the chat ("🎲 Love Dice"), else null. */
+  via: string | null;
   media: MediaRef[];
   reactions: { userId: string; emoji: string }[];
   createdAt: string;

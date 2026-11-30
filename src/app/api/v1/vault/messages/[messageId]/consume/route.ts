@@ -1,6 +1,7 @@
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { deleteObject } from "@/server/media/r2";
+import { sendPush } from "@/server/push";
 import { vaultUser } from "@/server/vault";
 
 /** View once: the recipient has opened it, so it is destroyed for both of you. */
@@ -15,5 +16,6 @@ export async function POST(_req: Request, ctx: { params: Promise<{ messageId: st
   await Promise.all(msg.media.map((m) => deleteObject(m.storageKey).catch(() => {})));
   await db.vaultMedia.updateMany({ where: { messageId }, data: { deletedAt: new Date() } });
   await db.vaultMessage.update({ where: { id: messageId }, data: { consumedAt: new Date(), cipher: null, iv: null } });
+  void sendPush(msg.authorId, { title: `🔥 ${auth.user.displayName} opened your view-once`, body: "It's gone now, for both of you.", url: "/vault", tag: "vault" });
   return new Response(null, { status: 204 });
 }

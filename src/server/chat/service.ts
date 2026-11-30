@@ -2,11 +2,20 @@ import type { Prisma, User } from "@prisma/client";
 import { db } from "@/server/db";
 import { mediaRef } from "@/lib/media-url";
 import type { ChatMessage, PartnerState } from "@/lib/types";
+import { mediaLabel, sourceOfKey } from "@/lib/chat-source";
 
 const include = {
   media: { include: { media: true }, orderBy: { position: "asc" } },
   reactions: true,
-  replyTo: { select: { id: true, authorId: true, body: true, deletedAt: true, media: { select: { mediaId: true } } } },
+  replyTo: {
+    select: {
+      id: true,
+      authorId: true,
+      body: true,
+      deletedAt: true,
+      media: { select: { mediaId: true, media: { select: { mime: true, deletedAt: true } } }, orderBy: { position: "asc" } },
+    },
+  },
 } satisfies Prisma.MessageInclude;
 
 type Row = Prisma.MessageGetPayload<{ include: typeof include }>;
@@ -14,7 +23,7 @@ type Row = Prisma.MessageGetPayload<{ include: typeof include }>;
 function excerpt(row: NonNullable<Row["replyTo"]>): string {
   if (row.deletedAt) return "Unsent message";
   if (row.body) return row.body.slice(0, 140);
-  return row.media.length ? "📷 Photo" : "";
+  return row.media.length ? mediaLabel(row.media.map((m) => m.media.mime)) : "";
 }
 
 export function toDto(row: Row): ChatMessage {
@@ -25,13 +34,19 @@ export function toDto(row: Row): ChatMessage {
     authorId: row.authorId,
     body: deleted ? null : row.body,
     replyTo: row.replyTo && !deleted
-      ? { id: row.replyTo.id, authorId: row.replyTo.authorId, excerpt: excerpt(row.replyTo) }
+      ? {
+          id: row.replyTo.id,
+          authorId: row.replyTo.authorId,
+          excerpt: excerpt(row.replyTo),
+          mediaId: row.replyTo.deletedAt ? null : row.replyTo.media.find((m) => !m.media.deletedAt && m.media.mime.startsWith("image/"))?.mediaId ?? null,
+        }
       : null,
     media: deleted ? [] : row.media.filter((m) => !m.media.deletedAt).map((m) => mediaRef(m.media)),
     reactions: deleted ? [] : row.reactions.map((r) => ({ userId: r.userId, emoji: r.emoji })),
     createdAt: row.createdAt.toISOString(),
     editedAt: row.editedAt?.toISOString() ?? null,
     deleted,
+    via: sourceOfKey(row.clientKey),
   };
 }
 

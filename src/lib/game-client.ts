@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { renderCard, type CardOpts } from "@/lib/card-image";
+import { viaKey, type ChatSource } from "@/lib/chat-source";
+import { uploadMedia } from "@/lib/upload";
 
 export type PlayProgress = { level: number; count: number; per: number | null; partnerLevel: number };
 
@@ -25,10 +28,12 @@ export function usePlayLevel(kind: string) {
   return { progress, reload: load, tick, toNext };
 }
 
-/** Put a card, roll or spin into your chat, so the other one can answer it there. */
-export function sendToChat(body: string) {
-  return api("/chat/messages", {
-    method: "POST",
-    json: { body, clientKey: `game-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
-  });
+/**
+ * Put a card, roll or spin into the chat as a picture, labelled with the game
+ * it came from, with a short caption so the notification says what it is.
+ */
+export async function sendCard(source: ChatSource, card: CardOpts, caption: string) {
+  const blob = await renderCard(card);
+  const media = await uploadMedia(blob);
+  return api("/chat/messages", { method: "POST", json: { body: caption, mediaIds: [media.id], clientKey: viaKey(source) } });
 }

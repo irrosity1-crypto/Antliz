@@ -19,7 +19,7 @@ export async function GET() {
   return Response.json(
     {
       unread,
-      items: items.map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, tag: n.tag, source: sourceOf(n.url), mediaId: n.mediaId, createdAt: n.createdAt.toISOString(), read: n.readAt !== null })),
+      items: items.map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, tag: n.tag, source: sourceOf(n.url, n.tag), mediaId: n.mediaId, createdAt: n.createdAt.toISOString(), read: n.readAt !== null })),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

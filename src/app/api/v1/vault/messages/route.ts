@@ -62,6 +62,12 @@ export async function POST(req: Request) {
 
   // Deliberately says nothing about what was sent.
   const partner = await partnerOf(me.id);
-  void sendPush(partner?.id, { title: "Antliz", body: "New message 💌", url: "/vault", tag: "vault", urgent: true });
+  void sendPush(partner?.id, {
+    title: `🔒 ${me.displayName}`,
+    body: row.viewOnce ? "Sent you a view-once 🔥 Open it in the vault" : media.length ? "Sent you something private 💌" : "Sent you a private message 💌",
+    url: "/vault",
+    tag: "vault",
+    urgent: true,
+  });
   return Response.json({ message: toVaultDto(row) }, { status: 201 });
 }

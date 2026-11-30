@@ -14,7 +14,9 @@ type Props = {
   createdAt: string;
   edited?: boolean;
   tick?: TickState;
-  replyTo?: { authorName: string; excerpt: string; mine: boolean } | null;
+  replyTo?: { authorName: string; excerpt: string; mine: boolean; thumb?: string | null } | null;
+  /** Where it came from, when not typed in the chat. */
+  via?: string | null;
   reactions?: { emoji: string; mine: boolean }[];
   /** Photos, videos, voice notes: drawn above the text. */
   children?: ReactNode;
@@ -94,10 +96,19 @@ export function Bubble(p: Props) {
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           }
         >
+          {p.via && (
+            <span className="az-emoji w-fit rounded-full bg-black/10 px-2 py-0.5 text-label-sm opacity-80">via {p.via}</span>
+          )}
           {p.replyTo && (
-            <span className={"flex flex-col rounded-lg border-l-4 px-2.5 py-1 " + (p.replyTo.mine ? "border-accent bg-black/5" : "border-nebula-500 bg-black/5")}>
+            <span className={"flex items-center gap-2 rounded-lg border-l-4 px-2.5 py-1 " + (p.replyTo.mine ? "border-accent bg-black/5" : "border-nebula-500 bg-black/5")}>
+              <span className="flex min-w-0 flex-1 flex-col">
               <span className={"text-label-lg " + (p.replyTo.mine ? "text-accent" : "text-nebula-500")}>{p.replyTo.authorName}</span>
               <span className="line-clamp-2 text-body-sm opacity-80">{p.replyTo.excerpt}</span>
+              </span>
+              {p.replyTo.thumb && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={p.replyTo.thumb} alt="" className="size-11 shrink-0 rounded-md object-cover" />
+              )}
             </span>
           )}
           {p.children}

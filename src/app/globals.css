@@ -474,3 +474,10 @@ body {
 @keyframes az-drop { from { transform: translateY(-60%) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .az-gem { animation: az-drop 280ms var(--ll-ease-spring) both; }
 @media (prefers-reduced-motion: reduce) { .az-gem { animation: none; } }
+
+/* Home hero: hearts drift gently; the one between your photos beats. */
+@keyframes az-drift { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-12px) rotate(6deg); } }
+.az-drift { animation: az-drift 6s ease-in-out infinite; }
+@keyframes az-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(1); } 45% { transform: scale(1.12); } }
+.az-beat { animation: az-beat 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .az-drift, .az-beat { animation: none; } }

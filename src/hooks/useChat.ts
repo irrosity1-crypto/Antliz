@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { mediaLabel } from "@/lib/chat-source";
 import type { ChatMessage, ChatPage, MediaRef, PartnerState } from "@/lib/types";
 
 export type Pending = {
@@ -122,7 +123,14 @@ export function useChat(myId: string) {
       clientKey: `${myId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
       body,
       media,
-      replyTo: replyTo ? { id: replyTo.id, authorId: replyTo.authorId, excerpt: replyTo.body?.slice(0, 140) ?? "📷 Photo" } : null,
+      replyTo: replyTo
+        ? {
+            id: replyTo.id,
+            authorId: replyTo.authorId,
+            excerpt: replyTo.body?.slice(0, 140) ?? mediaLabel(replyTo.media.map((m) => m.mime)),
+            mediaId: replyTo.media.find((m) => m.mime.startsWith("image/"))?.id ?? null,
+          }
+        : null,
       createdAt: new Date().toISOString(),
       state: "sending",
     };

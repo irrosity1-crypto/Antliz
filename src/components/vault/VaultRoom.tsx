@@ -178,7 +178,7 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
           }}
           onVoice={(blob) => {
             const file = new File([blob], "voice", { type: blob.type });
-            void vault.sendFiles([file], false).catch(() => flash("Voice note failed."));
+            void vault.sendFiles([file], viewOnce).then(() => setViewOnce(false)).catch(() => flash("Voice note failed."));
           }}
           extra={
             <button
@@ -186,7 +186,7 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
               onClick={() => setViewOnce(!viewOnce)}
               className={"flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-label-lg transition-colors " + (viewOnce ? "bg-flame-500 text-white" : "bg-white/10 text-white/70")}
             >
-              <Timer size={15} /> View once {viewOnce ? "on: next photo disappears after it's opened" : "off"}
+              <Timer size={15} /> View once {viewOnce ? "on: the next photo, video or voice note disappears once opened" : "off"}
             </button>
           }
         />
@@ -206,7 +206,13 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
             <span className="size-11" />
           </div>
           <div className={"flex flex-1 items-center justify-center p-2 " + (hiddenNow ? "blur-2xl" : "")}>
-            {viewer.meta.mime.startsWith("video/") ? (
+            {viewer.meta.mime.startsWith("audio/") ? (
+              <div className="flex flex-col items-center gap-6 text-white">
+                <span className="az-emoji text-7xl">🎤</span>
+                <audio src={viewer.src} controls autoPlay controlsList="nodownload" className="w-72" />
+                {viewer.consumeId && <p className="text-body-sm text-white/60">Plays once. Gone when you close it.</p>}
+              </div>
+            ) : viewer.meta.mime.startsWith("video/") ? (
               <video src={viewer.src} controls autoPlay playsInline controlsList="nodownload" className="max-h-full max-w-full" />
             ) : (
               /* eslint-disable-next-line @next/next/no-img-element */

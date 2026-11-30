@@ -13,7 +13,7 @@ type Props = {
   onVoice?: (blob: Blob) => void;
   onTyping?: () => void;
   /** Reply or edit banner above the field. */
-  banner?: { title: string; text: string; onCancel: () => void } | null;
+  banner?: { title: string; text: string; image?: string; onCancel: () => void } | null;
   /** Prefills the field (editing). */
   initialText?: string;
   extra?: ReactNode;
@@ -75,6 +75,10 @@ export function Composer(p: Props) {
             <span className="text-label-lg text-accent">{p.banner.title}</span>
             <span className="truncate text-body-sm opacity-75">{p.banner.text}</span>
           </div>
+          {p.banner.image && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={p.banner.image} alt="" className="size-11 shrink-0 rounded-lg object-cover" />
+          )}
           <button type="button" aria-label="Cancel" onClick={p.banner.onCancel} className="grid size-8 place-items-center rounded-full opacity-70"><X size={18} /></button>
         </div>
       )}

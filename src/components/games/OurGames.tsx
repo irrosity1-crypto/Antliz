@@ -5,25 +5,35 @@ import { Dices, Lock, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { confetti } from "@/lib/confetti";
-import { sendToChat, usePlayLevel } from "@/lib/game-client";
+import { sendCard, usePlayLevel } from "@/lib/game-client";
+import type { CardOpts } from "@/lib/card-image";
+import type { ChatSource } from "@/lib/chat-source";
 import { THIS_OR_THAT_TIERS, type GameDto, type ThisOrThatState } from "@/lib/games";
 import { haptics } from "@/motion/haptics";
 
 type People = { me: { id: string; name: string }; partner: { id: string; name: string } };
 
-function SendButton({ text, partnerName }: { text: string; partnerName: string }) {
-  const [sent, setSent] = useState<string | null>(null);
+function SendButton({ source, card, caption, partnerName }: { source: ChatSource; card: CardOpts; caption: string; partnerName: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const [sentText, setSentText] = useState<string | null>(null);
+  const done = sentText === card.text && state === "sent";
   return (
     <Button
       variant="secondary"
       className="w-full"
-      disabled={sent === text}
+      disabled={done || state === "sending"}
       onClick={async () => {
-        await sendToChat(text).catch(() => {});
-        setSent(text);
+        setState("sending");
+        try {
+          await sendCard(source, card, caption);
+          setSentText(card.text);
+          setState("sent");
+        } catch {
+          setState("failed");
+        }
       }}
     >
-      <Send size={17} /> {sent === text ? `Sent to ${partnerName} in chat` : `Send to ${partnerName}`}
+      <Send size={17} /> {state === "sending" ? "Sending the card..." : done ? `Card sent to ${partnerName} 💌` : state === "failed" ? "Didn't send. Try again" : `Send card to ${partnerName}`}
     </Button>
   );
 }
@@ -198,7 +208,7 @@ const PACKS = [
   },
 ];
 
-export function LoveWheel({ partnerName }: { partnerName: string }) {
+export function LoveWheel({ partnerName, myName }: { partnerName: string; myName: string }) {
   const { progress, tick, toNext } = usePlayLevel("lovewheel");
   const level = progress?.level ?? 1;
   const [pack, setPack] = useState(0);
@@ -264,7 +274,12 @@ export function LoveWheel({ partnerName }: { partnerName: string }) {
               <span className="az-emoji text-4xl">{items[result]!.e}</span>
               <p className="font-display text-headline-sm text-ink">{items[result]!.t}</p>
             </div>
-            <SendButton text={`🎡 The Love Wheel says: ${items[result]!.e} ${items[result]!.t}`} partnerName={partnerName} />
+            <SendButton
+              source="lovewheel"
+              card={{ title: "LOVE WHEEL", tone: "nebula", text: `${items[result]!.e} ${items[result]!.t}`, deck: PACKS[pack]!.name, from: myName }}
+              caption="🎡 The Love Wheel picked for us"
+              partnerName={partnerName}
+            />
           </>
         )}
       </div>
@@ -282,7 +297,7 @@ const DICE = {
 const HOW = ["for 10 seconds", "for a whole minute", "very slowly", "with eyes closed", "while whispering", "until they laugh"];
 type Mode = keyof typeof DICE;
 
-export function LoveDice({ partnerName }: { partnerName: string }) {
+export function LoveDice({ partnerName, myName }: { partnerName: string; myName: string }) {
   const { progress, tick, toNext } = usePlayLevel("lovedice");
   const level = progress?.level ?? 1;
   const [mode, setMode] = useState<Mode>("sweet");
@@ -335,7 +350,12 @@ export function LoveDice({ partnerName }: { partnerName: string }) {
       {roll && !rolling && (
         <>
           <p className="ll-rise text-center font-display text-headline-sm text-ink">{sentence} 😘</p>
-          <SendButton text={`🎲 Love Dice for you: ${sentence} 😘`} partnerName={partnerName} />
+          <SendButton
+            source="lovedice"
+            card={{ title: "LOVE DICE", tone: "flame", text: `${sentence} 😘`, deck: mode === "sweet" ? "💗 Sweet" : mode === "spicy" ? "🔥 Spicy" : "😈 Wild", from: myName }}
+            caption="🎲 Love Dice for you"
+            partnerName={partnerName}
+          />
         </>
       )}
       <Button size="lg" onClick={go} disabled={rolling}><Dices size={20} /> Roll the dice</Button>

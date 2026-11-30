@@ -8,6 +8,7 @@ import { jsonBody } from "@/server/http/request";
 import { ownReadyMedia } from "@/server/media/service";
 import { sendPush } from "@/server/push";
 import type { ChatMessage } from "@/lib/types";
+import { mediaLabel, sourceOfKey } from "@/lib/chat-source";
 
 export async function GET(req: Request) {
   const auth = await apiUser();
@@ -73,13 +74,12 @@ export async function POST(req: Request) {
 
   if (created) {
     const partner = await partnerOf(me.id);
-    const first = row.media[0]?.media;
-    const kind = first?.mime ?? "";
-    const label = kind.startsWith("audio/") ? "🎤 Voice note" : kind.startsWith("video/") ? "🎥 Video" : row.media.length > 1 ? `📷 ${row.media.length} photos` : "📷 Photo";
+    const label = mediaLabel(row.media.map((m) => m.media.mime));
+    const via = sourceOfKey(row.clientKey);
     const photo = row.media.find((m) => m.media.mime.startsWith("image/"))?.media.id;
     void sendPush(partner?.id, {
       title: `💬 ${me.displayName}`,
-      body: body ? (row.media.length ? `${label} · ${body}` : body) : label,
+      body: (via ? `${via} · ` : "") + (body ? (row.media.length && !via ? `${label} · ${body}` : body) : label),
       url: "/chat",
       tag: "chat",
       urgent: true,

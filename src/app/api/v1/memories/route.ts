@@ -43,6 +43,6 @@ export async function POST(req: Request) {
     });
   }
   const partner = await partnerOf(auth.user.id);
-  void sendPush(partner?.id, { title: `${auth.user.displayName} added a memory`, body: memory.title, url: "/memories", tag: "memory", mediaId: media.find((m) => m.mime.startsWith("image/") && ids.includes(m.id))?.id });
+  void sendPush(partner?.id, { title: `${auth.user.displayName} added a memory 📖`, body: memory.title, url: "/memories", tag: "memory", mediaId: media.find((m) => m.mime.startsWith("image/") && ids.includes(m.id))?.id });
   return Response.json({ id: memory.id }, { status: 201 });
 }

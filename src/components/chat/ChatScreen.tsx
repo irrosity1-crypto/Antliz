@@ -14,6 +14,7 @@ import { useChat } from "@/hooks/useChat";
 import { api } from "@/lib/api";
 import { startCall } from "@/lib/call";
 import { uploadMedia } from "@/lib/upload";
+import { mediaLabel } from "@/lib/chat-source";
 import type { ChatMessage, MediaRef } from "@/lib/types";
 
 type Props = { me: { id: string; displayName: string }; partner: { id: string; displayName: string; avatarId?: string | null } | null };
@@ -175,7 +176,8 @@ export function ChatScreen({ me, partner }: Props) {
                     createdAt={m.createdAt}
                     edited={Boolean(m.editedAt)}
                     tick={mine ? tick(m) : undefined}
-                    replyTo={m.replyTo ? { authorName: name(m.replyTo.authorId), excerpt: m.replyTo.excerpt, mine: m.replyTo.authorId === me.id } : null}
+                    replyTo={m.replyTo ? { authorName: name(m.replyTo.authorId), excerpt: m.replyTo.excerpt, mine: m.replyTo.authorId === me.id, thumb: m.replyTo.mediaId ? `/api/v1/media/${m.replyTo.mediaId}` : null } : null}
+                    via={m.via}
                     reactions={m.reactions.map((r) => ({ emoji: r.emoji, mine: r.userId === me.id }))}
                     onReply={() => setReplyTo(m)}
                     onActions={() => setActing(m)}
@@ -204,7 +206,7 @@ export function ChatScreen({ me, partner }: Props) {
               body={p.body}
               createdAt={p.createdAt}
               tick={p.state}
-              replyTo={p.replyTo ? { authorName: name(p.replyTo.authorId), excerpt: p.replyTo.excerpt, mine: p.replyTo.authorId === me.id } : null}
+              replyTo={p.replyTo ? { authorName: name(p.replyTo.authorId), excerpt: p.replyTo.excerpt, mine: p.replyTo.authorId === me.id, thumb: p.replyTo.mediaId ? `/api/v1/media/${p.replyTo.mediaId}` : null } : null}
               onRetry={() => chat.retry(p.clientKey)}
             >
               {p.media.length > 0 && <MediaGrid media={p.media} onOpen={() => {}} />}
@@ -259,7 +261,12 @@ export function ChatScreen({ me, partner }: Props) {
             editing
               ? { title: "Editing", text: editing.body ?? "", onCancel: () => setEditing(null) }
               : replyTo
-                ? { title: `Replying to ${name(replyTo.authorId)}`, text: replyTo.body ?? "📷 Photo", onCancel: () => setReplyTo(null) }
+                ? {
+                    title: `Replying to ${name(replyTo.authorId)}`,
+                    text: replyTo.body ?? mediaLabel(replyTo.media.map((x) => x.mime)),
+                    image: replyTo.media.find((x) => x.mime.startsWith("image/"))?.url,
+                    onCancel: () => setReplyTo(null),
+                  }
                 : null
           }
         />
