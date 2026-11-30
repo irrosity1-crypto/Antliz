@@ -10,7 +10,7 @@ import { clientIp, jsonBody } from "@/server/http/request";
 const Person = z.object({
   displayName: z.string().trim().min(1).max(40),
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,24}$/, "3–24 letters, numbers, dots or underscores"),
-  password: z.string().min(8, "At least 8 characters").max(200),
+  password: z.string().min(4, "At least 4 characters").max(200),
 });
 const Body = z.object({
   code: z.string().min(1),

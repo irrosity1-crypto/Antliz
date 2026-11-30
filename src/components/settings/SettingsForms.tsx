@@ -70,8 +70,8 @@ export function PasswordForm() {
     <Card title="Sign-in password">
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
-        <Field label="New password" name="next" type="password" autoComplete="new-password" minLength={8} required />
-        <Field label="New password again" name="again" type="password" autoComplete="new-password" minLength={8} required />
+        <Field label="New password" name="next" type="password" autoComplete="new-password" minLength={4} required />
+        <Field label="New password again" name="again" type="password" autoComplete="new-password" minLength={4} required />
         <p className="text-body-sm text-ink-muted">This is separate from the vault password, which you change inside the vault.</p>
         {msg && <p className="text-body-sm text-ink-secondary">{msg}</p>}
         <Button type="submit" variant="secondary" loading={busy}>Change password</Button>

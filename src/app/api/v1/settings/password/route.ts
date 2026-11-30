@@ -6,7 +6,7 @@ import { problem } from "@/server/http/problem";
 import { guard } from "@/server/http/rate-limit";
 import { jsonBody } from "@/server/http/request";
 
-const Body = z.object({ current: z.string().min(1), next: z.string().min(8, "At least 8 characters").max(200) });
+const Body = z.object({ current: z.string().min(1), next: z.string().min(4, "At least 4 characters").max(200) });
 
 export async function POST(req: Request) {
   const auth = await apiUser();

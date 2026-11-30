@@ -44,13 +44,13 @@ export function SetupForm() {
         <legend className="mb-3 text-title-md text-accent">You</legend>
         <Field label="Your name" name="meName" defaultValue="Anthony" required />
         <Field label="Username" name="meUser" autoCapitalize="none" defaultValue="anthony" required />
-        <Field label="Password" name="mePass" type="password" autoComplete="new-password" minLength={8} required />
+        <Field label="Password" name="mePass" type="password" autoComplete="new-password" minLength={4} hint="4 or more characters, numbers only is fine" required />
       </fieldset>
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-3 text-title-md text-nebula-500">Her</legend>
         <Field label="Her name" name="herName" defaultValue="Liz" required />
         <Field label="Username" name="herUser" autoCapitalize="none" defaultValue="liz" required />
-        <Field label="Temporary password" name="herPass" type="password" autoComplete="new-password" minLength={8} hint="She can change it in Settings" required />
+        <Field label="Temporary password" name="herPass" type="password" autoComplete="new-password" minLength={4} hint="She can change it in Settings" required />
       </fieldset>
       <Field label="Together since" name="since" type="date" hint="Powers your day counter and anniversary countdown" />
       {error && <p role="alert" className="text-body-sm text-error">{error}</p>}
