@@ -57,31 +57,31 @@ export default async function Home() {
     <>
       {/* The hero: a warm gradient that runs up behind the bell, soft light,
           slowly floating hearts, and the two of you at the centre. */}
-      <header className="relative -mx-4 -mt-[4.5rem] overflow-hidden rounded-b-[2.5rem] bg-gradient-to-br from-flame-600 via-flame-500 to-amber-400 px-6 pb-9 pt-[calc(env(safe-area-inset-top)+4.75rem)] text-center text-white shadow-lg">
-        <span aria-hidden className="pointer-events-none absolute -left-16 -top-10 size-56 rounded-full bg-white/20 blur-3xl" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-20 -right-10 size-64 rounded-full bg-nebula-400/40 blur-3xl" />
-        <span aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(white_1.5px,transparent_1.5px)] [background-size:18px_18px]" />
+      <header className="relative -mx-4 -mt-[4.5rem] overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-flame-100 via-dawn-50 to-amber-100 px-6 pb-5 pt-[calc(env(safe-area-inset-top)+4.25rem)] text-center text-ink shadow-md">
+        <span aria-hidden className="pointer-events-none absolute -left-16 -top-10 size-48 rounded-full bg-white/60 blur-3xl" />
+        <span aria-hidden className="pointer-events-none absolute -bottom-20 -right-10 size-56 rounded-full bg-nebula-200/50 blur-3xl" />
+        <span aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.12] [background-image:radial-gradient(var(--flame-300)_1.5px,transparent_1.5px)] [background-size:18px_18px]" />
         {["left-[8%] top-[30%]", "right-[10%] top-[22%]", "left-[18%] bottom-[18%]", "right-[20%] bottom-[26%]", "left-[48%] top-[12%]"].map((pos, i) => (
-          <span key={pos} aria-hidden className={"az-emoji az-drift pointer-events-none absolute text-xl opacity-40 " + pos} style={{ animationDelay: `${i * 1.3}s` }}>
+          <span key={pos} aria-hidden className={"az-emoji az-drift pointer-events-none absolute text-base opacity-50 " + pos} style={{ animationDelay: `${i * 1.3}s` }}>
             {i % 2 ? "✨" : "💗"}
           </span>
         ))}
 
-        <div className="relative flex flex-col items-center gap-2">
+        <div className="relative flex flex-col items-center gap-1.5">
           <Link href="/settings" className="mb-1 flex items-center" aria-label="Profile pictures">
-            <span className="rounded-full p-1 ring-2 ring-white/70"><UserAvatar name={me.displayName} avatarId={me.avatarId} size={72} /></span>
-            <span className="az-emoji az-beat -mx-2 z-10 grid size-9 place-items-center rounded-full bg-white text-lg shadow-md">❤️</span>
-            <span className="rounded-full p-1 ring-2 ring-white/70"><UserAvatar name={partner?.displayName ?? "?"} avatarId={partner?.avatarId} size={72} /></span>
+            <span className="rounded-full bg-white p-0.5 shadow-sm"><UserAvatar name={me.displayName} avatarId={me.avatarId} size={56} /></span>
+            <span className="az-emoji az-beat -mx-2 z-10 grid size-8 place-items-center rounded-full bg-white text-base shadow-md">❤️</span>
+            <span className="rounded-full bg-white p-0.5 shadow-sm"><UserAvatar name={partner?.displayName ?? "?"} avatarId={partner?.avatarId} size={56} /></span>
           </Link>
-          <p className="text-label-md uppercase tracking-[0.25em] text-white/85">{me.displayName} &amp; {partner?.displayName ?? "..."}</p>
+          <p className="text-label-sm uppercase tracking-[0.25em] text-ink-secondary">{me.displayName} &amp; {partner?.displayName ?? "..."}</p>
           {since ? (
             <>
-              <h1 className="font-display text-[52px] leading-none drop-shadow-sm">{daysTogether(since).toLocaleString()}</h1>
-              <p className="text-body-md text-white/90">
+              <h1 className="font-display text-[40px] leading-none text-ink">{daysTogether(since).toLocaleString()}</h1>
+              <p className="text-body-sm font-medium text-ink">
                 days together · since {since.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
               </p>
               {anniversary && (
-                <p className="mt-2 rounded-full bg-white/20 px-4 py-1.5 text-label-lg text-white ring-1 ring-white/30 backdrop-blur">
+                <p className="mt-1 rounded-full bg-white/80 px-3.5 py-1 text-label-lg text-ink shadow-sm ring-1 ring-black/5">
                   {anniversary.inDays === 0 ? `🎉 Happy ${anniversary.years}-year anniversary!` : `💍 ${anniversary.years}-year anniversary in ${anniversary.inDays} days`}
                 </p>
               )}
@@ -89,7 +89,7 @@ export default async function Home() {
           ) : (
             <>
               <h1 className="font-display text-display-lg">Us</h1>
-              <Link href="/settings" className="rounded-full bg-white/20 px-4 py-1.5 text-label-lg backdrop-blur">Set the day you got together</Link>
+              <Link href="/settings" className="rounded-full bg-white/80 px-4 py-1.5 text-label-lg text-ink shadow-sm">Set the day you got together</Link>
             </>
           )}
         </div>
