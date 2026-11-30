@@ -17,15 +17,15 @@ export default async function GamePage({ params }: { params: Promise<{ slug: str
   const people = { me: { id: me.id, name: me.displayName }, partner: { id: partner?.id ?? "", name: partner?.displayName ?? "them" } };
 
   const game = {
-    gems: <LoveGems partnerName={people.partner.name} />,
+    gems: <LoveGems {...people} />,
     knowme: <KnowMe {...people} />,
     thisorthat: <ThisOrThat {...people} />,
     tictactoe: <TicTacToe {...people} />,
-    truthordare: <TruthOrDare />,
-    lovedice: <LoveDice />,
-    lovewheel: <LoveWheel />,
-    memory: <MemoryLevels partnerName={people.partner.name} />,
-    emojiquiz: <EmojiLevels partnerName={people.partner.name} />,
+    truthordare: <TruthOrDare partnerName={people.partner.name} />,
+    lovedice: <LoveDice partnerName={people.partner.name} />,
+    lovewheel: <LoveWheel partnerName={people.partner.name} />,
+    memory: <MemoryLevels {...people} />,
+    emojiquiz: <EmojiLevels {...people} />,
   }[meta.slug];
 
   return (

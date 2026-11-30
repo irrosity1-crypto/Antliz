@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, MapPin } from "lucide-react";
-import { Checklist, Countdown, PlanActions } from "@/components/plans/PlanLive";
+import { CategoryPicker, Checklist, Countdown, PlanActions } from "@/components/plans/PlanLive";
 import { requirePair } from "@/server/auth/guard";
 import { db } from "@/server/db";
 import { categoryOf, whenLabel } from "@/lib/plans";
@@ -33,6 +33,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
         </div>
         <Countdown to={plan.startsAt.toISOString()} />
       </section>
+      <CategoryPicker planId={plan.id} current={plan.category} />
       {plan.notes && <p className="whitespace-pre-wrap rounded-3xl bg-surface p-5 text-body-lg text-ink-secondary shadow-sm">{plan.notes}</p>}
       <Checklist planId={plan.id} items={plan.items.map((i) => ({ id: i.id, text: i.text, done: i.done }))} />
       <PlanActions plan={{ id: plan.id, title: plan.title, startsAt: plan.startsAt.toISOString(), allDay: plan.allDay, location: plan.location, notes: plan.notes }} />

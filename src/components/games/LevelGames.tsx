@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { confetti } from "@/lib/confetti";
 import { haptics } from "@/motion/haptics";
+import { ChallengeButton, DuelPanel, answerDuel, duelVerdict, newSeed, type ActiveDuel } from "@/components/games/Duel";
+
+type People = { me: { id: string; name: string }; partner: { id: string; name: string } };
 
 type Progress = { mine: { level: number; stars: Record<string, number> }; partner: { level: number } };
 
@@ -59,15 +62,21 @@ export function memoryLevel(n: number) {
   return { pairs, limit: pairs + slack, cols: pairs <= 8 ? 4 : pairs <= 12 ? 5 : 6 };
 }
 
-export function MemoryLevels({ partnerName }: { partnerName: string }) {
+export function MemoryLevels({ me, partner }: People) {
+  const partnerName = partner.name;
   const { progress, record } = useProgress("memory");
   const [level, setLevel] = useState<number | null>(null);
-  const current = level ?? progress?.mine.level ?? 1;
+  const [duel, setDuel] = useState<ActiveDuel | null>(null);
+  const [seed, setSeed] = useState(newSeed);
+  const current = duel?.level ?? level ?? progress?.mine.level ?? 1;
   const cfg = memoryLevel(current);
+  // The deal comes from the seed, so a duel lays out exactly the same cards.
   const deal = useCallback(() => {
-    const faces = shuffle(FACES, current + Date.now()).slice(0, cfg.pairs);
-    return shuffle([...faces, ...faces], Date.now()).map((face, i) => ({ id: i, face }));
-  }, [current, cfg.pairs]);
+    const sd = duel?.seed ?? seed;
+    const faces = shuffle(FACES, sd).slice(0, cfg.pairs);
+    return shuffle([...faces, ...faces], sd + 1).map((face, i) => ({ id: i, face }));
+  }, [duel, seed, cfg.pairs]);
+  const [verdict, setVerdict] = useState<string | null>(null);
   const [cards, setCards] = useState(deal);
   const [open, setOpen] = useState<number[]>([]);
   const [found, setFound] = useState<Set<string>>(new Set());
@@ -75,6 +84,7 @@ export function MemoryLevels({ partnerName }: { partnerName: string }) {
   const [result, setResult] = useState<{ won: boolean; stars: number } | null>(null);
 
   const restart = useCallback(() => {
+    setVerdict(null);
     setCards(deal());
     setOpen([]);
     setFound(new Set());
@@ -82,6 +92,11 @@ export function MemoryLevels({ partnerName }: { partnerName: string }) {
     setResult(null);
   }, [deal]);
   useEffect(() => restart(), [current, restart]);
+  const finishDuel = (score: number) => {
+    if (!duel) return;
+    void answerDuel(duel.id, score);
+    setVerdict(duelVerdict("memory", score, duel.target, partnerName));
+  };
 
   function flip(i: number) {
     if (result || open.length === 2 || open.includes(i) || found.has(cards[i]!.face)) return;
@@ -102,16 +117,19 @@ export function MemoryLevels({ partnerName }: { partnerName: string }) {
         setResult({ won: true, stars });
         confetti();
         void record(current, stars);
+        finishDuel(used);
       }
     } else {
       window.setTimeout(() => setOpen([]), 750);
-      if (used >= cfg.limit) window.setTimeout(() => setResult({ won: false, stars: 0 }), 800);
+      if (used >= cfg.limit) window.setTimeout(() => { setResult({ won: false, stars: 0 }); finishDuel(used + 10); }, 800);
     }
   }
 
   if (!progress) return <p className="text-center text-ink-muted">Loading your levels...</p>;
   return (
     <section className="flex flex-col items-center gap-4">
+      {!duel && <div className="w-full"><DuelPanel game="memory" me={me} partner={partner} onPlay={(d) => setDuel(d)} /></div>}
+      {duel && <p className="w-full rounded-2xl bg-nebula-100 px-4 py-2 text-center text-body-sm text-nebula-700">⚔️ Duel: the same cards {partnerName} had. Beat {duel.target} moves!</p>}
       <LevelBar level={current} partnerName={partnerName} partnerLevel={progress.partner.level} stars={progress.mine.stars[current] ?? 0} />
       <p className="text-title-md text-ink">Moves {moves} / {cfg.limit}</p>
       <div className="grid w-full max-w-sm gap-2" style={{ gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))` }}>
@@ -134,9 +152,11 @@ export function MemoryLevels({ partnerName }: { partnerName: string }) {
         <div className="ll-rise flex w-full flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center shadow-md">
           <p className="font-display text-headline-sm text-ink">{result.won ? `Level ${current} done! 🎉` : "Out of moves 💔"}</p>
           {result.won && <span className="flex text-amber-500">{[1, 2, 3].map((s) => <Star key={s} size={26} fill={s <= result.stars ? "currentColor" : "none"} />)}</span>}
+          {verdict && <p className="font-display text-title-md text-accent">⚔️ {verdict}</p>}
+          {result.won && !duel && <ChallengeButton game="memory" level={current} seed={seed} score={moves} partnerName={partnerName} />}
           <div className="flex w-full gap-2">
-            <Button variant="quiet" className="flex-1" onClick={restart}><RotateCcw size={16} /> Replay</Button>
-            {result.won && <Button className="flex-1" onClick={() => setLevel(current + 1)}>Next level ▶</Button>}
+            <Button variant="quiet" className="flex-1" onClick={() => { setDuel(null); setSeed(newSeed()); restart(); }}><RotateCcw size={16} /> {duel ? "Back to my levels" : "Replay"}</Button>
+            {result.won && !duel && <Button className="flex-1" onClick={() => { setSeed(newSeed()); setLevel(current + 1); }}>Next level ▶</Button>}
           </div>
         </div>
       )}
@@ -218,10 +238,12 @@ const PUZZLES: Puzzle[] = [
 
 const PER_LEVEL = 5;
 
-export function EmojiLevels({ partnerName }: { partnerName: string }) {
+export function EmojiLevels({ me, partner }: People) {
+  const partnerName = partner.name;
   const { progress, record } = useProgress("emojiquiz");
   const [level, setLevel] = useState<number | null>(null);
-  const current = level ?? progress?.mine.level ?? 1;
+  const [duel, setDuel] = useState<ActiveDuel | null>(null);
+  const current = duel?.level ?? level ?? progress?.mine.level ?? 1;
 
   // Each level is 5 puzzles; after the bank runs out, levels remix it in a new order.
   const puzzles = useMemo(() => {
@@ -241,28 +263,37 @@ export function EmojiLevels({ partnerName }: { partnerName: string }) {
 
   const done = i >= PER_LEVEL;
   const passed = right >= 4;
+  const [verdict, setVerdict] = useState<string | null>(null);
   useEffect(() => {
     if (!done) return;
     if (passed) {
       confetti();
       void record(current, right === 5 ? 3 : 2);
     }
-  }, [done, passed, right, current, record]);
+    if (duel) {
+      void answerDuel(duel.id, right);
+      setVerdict(duelVerdict("emojiquiz", right, duel.target, partnerName));
+    }
+  }, [done, passed, right, current, record, duel, partnerName]);
 
   if (!progress) return <p className="text-center text-ink-muted">Loading your levels...</p>;
   const q = puzzles[i];
 
   return (
     <section className="flex flex-col items-center gap-5">
+      {!duel && <div className="w-full"><DuelPanel game="emojiquiz" me={me} partner={partner} onPlay={(d) => setDuel(d)} /></div>}
+      {duel && <p className="w-full rounded-2xl bg-nebula-100 px-4 py-2 text-center text-body-sm text-nebula-700">⚔️ Duel: {partnerName} got {duel.target}/5 on this level. Beat it!</p>}
       <LevelBar level={current} partnerName={partnerName} partnerLevel={progress.partner.level} stars={progress.mine.stars[current] ?? 0} />
       {done ? (
         <div className="flex flex-col items-center gap-3 text-center">
           <span className="az-emoji text-6xl">{passed ? (right === 5 ? "🏆" : "🎬") : "🍿"}</span>
           <p className="font-display text-headline-lg text-ink">{right} / {PER_LEVEL}</p>
           <p className="text-body-md text-ink-secondary">{passed ? "Level passed!" : "You need 4 right to pass. Try again!"}</p>
+          {verdict && <p className="font-display text-title-md text-accent">⚔️ {verdict}</p>}
+          {!duel && <ChallengeButton game="emojiquiz" level={current} seed={0} score={right} partnerName={partnerName} />}
           <div className="flex gap-2">
-            <Button variant="quiet" onClick={() => { setI(0); setRight(0); }}><RotateCcw size={16} /> Retry</Button>
-            {passed && <Button onClick={() => setLevel(current + 1)}>Next level ▶</Button>}
+            <Button variant="quiet" onClick={() => { setDuel(null); setVerdict(null); setI(0); setRight(0); }}><RotateCcw size={16} /> {duel ? "Back to my levels" : "Retry"}</Button>
+            {passed && !duel && <Button onClick={() => setLevel(current + 1)}>Next level ▶</Button>}
           </div>
         </div>
       ) : (

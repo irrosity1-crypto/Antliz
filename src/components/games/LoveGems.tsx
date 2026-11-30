@@ -1,21 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, Lock, RotateCcw, Star } from "lucide-react";
+import { ChevronLeft, Lock, Music, RotateCcw, Star, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { confetti } from "@/lib/confetti";
-import { GEM_FACES, SIZE, adjacent, freshBoard, levelGoal, play, starsFor, type Board, type Pos } from "@/lib/gems";
+import { GEM_FACES, SIZE, adjacent, freshBoard, levelGoal, play, seedRandom, starsFor, type Board, type Pos } from "@/lib/gems";
+import { ChallengeButton, DuelPanel, answerDuel, duelVerdict, newSeed, type ActiveDuel } from "@/components/games/Duel";
 import { haptics } from "@/motion/haptics";
+import { sfx, soundPrefs, startMusic, stopMusic } from "@/lib/sfx";
 
 type Progress = { mine: { level: number; stars: Record<string, number> }; partner: { level: number } };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Love Gems: a level map, then the board. Progress lives on the server. */
-export function LoveGems({ partnerName }: { partnerName: string }) {
+type People = { me: { id: string; name: string }; partner: { id: string; name: string } };
+
+export function LoveGems({ me, partner }: People) {
+  const partnerName = partner.name;
   const [progress, setProgress] = useState<Progress | null>(null);
   const [playing, setPlaying] = useState<number | null>(null);
+  const [duel, setDuel] = useState<ActiveDuel | null>(null);
 
   const load = useCallback(async () => {
     const res = await api<Progress>("/games/progress?kind=gems").catch(() => null);
@@ -26,10 +32,12 @@ export function LoveGems({ partnerName }: { partnerName: string }) {
   if (playing) {
     return (
       <Level
-        key={playing}
+        key={`${playing}-${duel?.id ?? "solo"}`}
         level={playing}
-        onExit={() => { setPlaying(null); void load(); }}
-        onNext={() => { setPlaying(playing + 1); void load(); }}
+        duel={duel}
+        partnerName={partnerName}
+        onExit={() => { setPlaying(null); setDuel(null); void load(); }}
+        onNext={() => { setDuel(null); setPlaying(playing + 1); void load(); }}
       />
     );
   }
@@ -46,6 +54,7 @@ export function LoveGems({ partnerName }: { partnerName: string }) {
         <Stat label="Stars" value={`${totalStars} ★`} />
         <Stat label={`${partnerName}`} value={`Lv ${progress.partner.level}`} />
       </div>
+      <DuelPanel game="gems" me={me} partner={partner} onPlay={(d) => { setDuel(d); setPlaying(d.level); }} />
       <Button size="lg" onClick={() => setPlaying(top)}>▶ Play level {top}</Button>
       <div className="flex flex-col items-center gap-3 py-2">
         {levels.map((lv, i) => {
@@ -83,9 +92,23 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-function Level({ level, onExit, onNext }: { level: number; onExit: () => void; onNext: () => void }) {
+function Level({ level, duel, partnerName, onExit, onNext }: { level: number; duel: ActiveDuel | null; partnerName: string; onExit: () => void; onNext: () => void }) {
   const goal = levelGoal(level);
-  const [board, setBoard] = useState<Board>(() => freshBoard(goal.kinds));
+  // Seeded, so the same level can be replayed gem for gem by the other person.
+  const [seed, setSeed] = useState(() => duel?.seed ?? newSeed());
+  const [board, setBoard] = useState<Board>(() => {
+    seedRandom(duel?.seed ?? seed);
+    return freshBoard(goal.kinds);
+  });
+  useEffect(() => () => seedRandom(null), []);
+  const [verdict, setVerdict] = useState<string | null>(null);
+  const [sfxOn, setSfxOn] = useState(true);
+  const [musicOn, setMusicOn] = useState(false);
+  useEffect(() => {
+    setSfxOn(soundPrefs.sfx);
+    setMusicOn(soundPrefs.music);
+    return () => stopMusic();
+  }, []);
   const [moves, setMoves] = useState(goal.moves);
   const [score, setScore] = useState(0);
   const [collected, setCollected] = useState(0);
@@ -115,6 +138,7 @@ function Level({ level, onExit, onNext }: { level: number; onExit: () => void; o
       const bonus = movesLeft * 120;
       const total = finalScore + bonus;
       if (bonus) {
+        sfx.bonus();
         setPopup(`+${bonus} bonus for ${movesLeft} moves left!`);
         setScore(total);
         await sleep(900);
@@ -122,12 +146,25 @@ function Level({ level, onExit, onNext }: { level: number; onExit: () => void; o
       const s = Math.max(1, starsFor(total, goal.target));
       setStars(s);
       setResult("won");
+      stopMusic();
+      sfx.win();
+      for (let i = 0; i < s; i++) window.setTimeout(() => sfx.star(i), 900 + i * 300);
       confetti();
       haptics.ceremonyRipple();
+      if (duel) {
+        void answerDuel(duel.id, total);
+        setVerdict(duelVerdict("gems", total, duel.target, partnerName));
+      }
       await api("/games/progress", { method: "POST", json: { kind: "gems", level, stars: s } }).catch(() => {});
     } else if (movesLeft <= 0) {
       setResult("lost");
+      stopMusic();
+      sfx.lose();
       haptics.softThud();
+      if (duel) {
+        void answerDuel(duel.id, finalScore);
+        setVerdict(duelVerdict("gems", finalScore, duel.target, partnerName));
+      }
     }
   }
 
@@ -135,13 +172,16 @@ function Level({ level, onExit, onNext }: { level: number; onExit: () => void; o
     if (busy || result || !adjacent(a, z)) return;
     setSelected(null);
     const steps = play(boardRef.current, a, z, goal.kinds);
+    startMusic();
     if (!steps.length) {
+      sfx.invalid();
       haptics.softThud();
       setPopup("No match there");
       window.setTimeout(() => setPopup(null), 700);
       return;
     }
     setBusy(true);
+    sfx.swap();
     haptics.tap();
     const left = moves - 1;
     setMoves(left);
@@ -153,6 +193,10 @@ function Level({ level, onExit, onNext }: { level: number; onExit: () => void; o
       setBoard(step.board);
       setScore(s);
       setCollected(c);
+      if (step.score) sfx.pop(i);
+      if (step.cleared >= 14) sfx.sparkle();
+      else if (step.cleared >= 8) sfx.zap();
+      window.setTimeout(() => sfx.drop(), 180);
       if (i >= 1 && step.score) {
         setPopup(i >= 3 ? "Unstoppable! 💥" : i === 2 ? "Sweet! 💗" : "Combo! ✨");
         haptics.successTick();
@@ -191,7 +235,15 @@ function Level({ level, onExit, onNext }: { level: number; onExit: () => void; o
       <div className="flex items-center justify-between">
         <button type="button" onClick={onExit} className="flex items-center gap-1 text-label-lg text-ink-secondary"><ChevronLeft size={18} /> Levels</button>
         <span className="font-display text-title-md text-ink">Level {level}</span>
-        <span className="rounded-full bg-accent px-3 py-1 font-display text-title-md text-on-accent">{moves} moves</span>
+        <span className="flex items-center gap-1.5">
+          <button type="button" aria-label={sfxOn ? "Mute sounds" : "Sounds on"} onClick={() => { const v = !sfxOn; soundPrefs.sfx = v; setSfxOn(v); if (v) sfx.pop(2); }} className="grid size-9 place-items-center rounded-full bg-surface text-ink-secondary shadow-sm">
+            {sfxOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          </button>
+          <button type="button" aria-label={musicOn ? "Music off" : "Music on"} onClick={() => { const v = !musicOn; soundPrefs.music = v; setMusicOn(v); if (v) startMusic(); }} className={"grid size-9 place-items-center rounded-full shadow-sm " + (musicOn ? "bg-accent text-on-accent" : "bg-surface text-ink-muted")}>
+            <Music size={16} />
+          </button>
+          <span className="rounded-full bg-accent px-3 py-1 font-display text-title-md text-on-accent">{moves} moves</span>
+        </span>
       </div>
 
       <div className="flex flex-col gap-1.5 rounded-2xl bg-surface p-3 shadow-sm">
@@ -242,12 +294,14 @@ function Level({ level, onExit, onNext }: { level: number; onExit: () => void; o
               </span>
             )}
             <p className="text-body-md text-ink-secondary">Score {score.toLocaleString()}{result === "lost" ? ` · needed ${goal.target.toLocaleString()}` : ""}</p>
+            {verdict && <p className="font-display text-headline-sm text-accent">⚔️ {verdict}</p>}
+            {result === "won" && !duel && <ChallengeButton game="gems" level={level} seed={seed} score={score} partnerName={partnerName} />}
             <div className="flex w-full gap-2">
               <Button variant="quiet" className="flex-1" onClick={onExit}>Levels</Button>
               {result === "won" ? (
                 <Button className="flex-1" onClick={onNext}>Next level ▶</Button>
-              ) : (
-                <Button className="flex-1" onClick={() => { setBoard(freshBoard(goal.kinds)); setMoves(goal.moves); setScore(0); setCollected(0); setResult(null); }}>
+              ) : duel ? null : (
+                <Button className="flex-1" onClick={() => { const n = newSeed(); setSeed(n); seedRandom(n); setBoard(freshBoard(goal.kinds)); setMoves(goal.moves); setScore(0); setCollected(0); setResult(null); }}>
                   <RotateCcw size={16} /> Retry
                 </Button>
               )}

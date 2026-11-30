@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, Check, Plus, Trash2, X } from "lucide-react";
 import { api } from "@/lib/api";
-import { countdownParts } from "@/lib/plans";
+import { CATEGORIES, countdownParts, type Category } from "@/lib/plans";
 import { haptics } from "@/motion/haptics";
 
 export function Countdown({ to }: { to: string }) {
@@ -163,6 +163,39 @@ export function PlanActions({ plan }: {
       >
         <Trash2 size={18} /> {armed ? "Sure?" : "Remove"}
       </button>
+    </div>
+  );
+}
+
+/** Change what kind of plan this is, if it was filed under the wrong one. */
+export function CategoryPicker({ planId, current }: { planId: string; current: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(current);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="w-fit text-label-lg text-ink-muted underline">
+        Change category
+      </button>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      {(Object.keys(CATEGORIES) as Category[]).map((k) => (
+        <button
+          key={k}
+          type="button"
+          onClick={async () => {
+            setValue(k);
+            setOpen(false);
+            await api(`/plans/${planId}`, { method: "PATCH", json: { category: k } }).catch(() => {});
+            router.refresh();
+          }}
+          className={"az-emoji flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label-lg " + (value === k ? "bg-accent text-on-accent" : "bg-surface text-ink-secondary shadow-sm")}
+        >
+          {CATEGORIES[k].emoji} {CATEGORIES[k].label}
+        </button>
+      ))}
     </div>
   );
 }

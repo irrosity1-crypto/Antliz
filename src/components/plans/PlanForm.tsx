@@ -6,9 +6,16 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field, Textarea } from "@/components/ui/Field";
 import { ApiError, api } from "@/lib/api";
-import { CATEGORIES, type Category } from "@/lib/plans";
+import { CATEGORIES, guessCategory, type Category } from "@/lib/plans";
 
 const IDEAS: Record<Category, string[]> = {
+  shopping: ["Make a list", "Set a budget", "Check the sales"],
+  food: ["Book a table", "Check the menu"],
+  movie: ["Buy tickets", "Pick seats", "Snacks"],
+  church: ["Pick outfits", "Leave by"],
+  sport: ["Pack water", "Bring towels"],
+  study: ["Gather notes", "Snacks for focus"],
+  chill: ["Snacks", "Pick a movie", "Comfy clothes"],
   date: ["Book the table", "Pick an outfit", "Buy flowers"],
   trip: ["Book transport", "Book the stay", "Pack", "Charge the camera"],
   anniversary: ["Get a gift", "Write a card", "Plan the surprise"],
@@ -19,7 +26,10 @@ const IDEAS: Record<Category, string[]> = {
 
 export function PlanForm() {
   const router = useRouter();
-  const [category, setCategory] = useState<Category>("date");
+  const [title, setTitle] = useState("");
+  // Follows the title ("buy clothes" → Shopping) until you tap a category yourself.
+  const [picked, setPicked] = useState<Category | null>(null);
+  const category: Category = picked ?? guessCategory(title) ?? "other";
   const [allDay, setAllDay] = useState(false);
   const [items, setItems] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -37,7 +47,7 @@ export function PlanForm() {
       const res = await api<{ id: string }>("/plans", {
         method: "POST",
         json: {
-          title: f.get("title"),
+          title,
           category,
           startsAt: new Date(`${date}T${time}`).toISOString(),
           allDay,
@@ -64,12 +74,12 @@ export function PlanForm() {
     <form onSubmit={submit} className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-sm">
       <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
         {(Object.keys(CATEGORIES) as Category[]).map((k) => (
-          <button key={k} type="button" onClick={() => setCategory(k)} className={"flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-label-lg " + (category === k ? "bg-accent text-on-accent" : "bg-surface-low text-ink-secondary")}>
+          <button key={k} type="button" onClick={() => setPicked(k)} className={"flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-label-lg " + (category === k ? "bg-accent text-on-accent" : "bg-surface-low text-ink-secondary")}>
             <span className="az-emoji text-base">{CATEGORIES[k].emoji}</span> {CATEGORIES[k].label}
           </button>
         ))}
       </div>
-      <Field label="What's the plan?" name="title" placeholder="Sunset dinner at the beach" required maxLength={120} />
+      <Field label="What's the plan?" name="title" placeholder="Sunset dinner at the beach" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date" name="date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
         {!allDay && <Field label="Time" name="time" type="time" defaultValue="19:00" />}

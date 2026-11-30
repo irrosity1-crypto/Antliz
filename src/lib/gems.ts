@@ -17,7 +17,25 @@ export type Board = (Gem | null)[][];
 export type Pos = [number, number];
 
 let nextId = 1;
-const rand = (n: number) => Math.floor(Math.random() * n);
+
+// A duel replays the same level for both of you, so the board and every gem
+// that drops in come from a seeded generator (mulberry32) while one is set.
+let generator: () => number = Math.random;
+export function seedRandom(seed: number | null) {
+  if (seed === null) {
+    generator = Math.random;
+    return;
+  }
+  let a = seed >>> 0;
+  generator = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = (n: number) => Math.floor(generator() * n);
 export const newGem = (kinds: number): Gem => ({ id: nextId++, t: rand(kinds) });
 export const clone = (b: Board): Board => b.map((row) => row.slice());
 
@@ -135,7 +153,7 @@ export function hasMove(b: Board): boolean {
 export function reshuffle(b: Board): Board {
   const gems = b.flat().filter(Boolean) as Gem[];
   for (let tries = 0; tries < 200; tries++) {
-    const pool = [...gems].sort(() => Math.random() - 0.5);
+    const pool = [...gems].sort(() => generator() - 0.5);
     const n: Board = Array.from({ length: SIZE }, (_, r) => Array.from({ length: SIZE }, (_, c) => pool[r * SIZE + c] ?? null));
     if (!findRuns(n).length && hasMove(n)) return n;
   }

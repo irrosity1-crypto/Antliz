@@ -4,11 +4,11 @@ import { sendPush } from "@/server/push";
 import { db } from "@/server/db";
 import { problem } from "@/server/http/problem";
 import { jsonBody } from "@/server/http/request";
-import { PlanFields } from "@/server/schemas";
+import { PlanFieldsBase } from "@/server/schemas";
 
 type Ctx = { params: Promise<{ planId: string }> };
 
-const Body = PlanFields.partial().extend({
+const Body = PlanFieldsBase.partial().extend({
   addItem: z.string().trim().min(1).max(200).optional(),
   toggleItemId: z.string().max(40).optional(),
   removeItemId: z.string().max(40).optional(),
@@ -33,7 +33,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const toggled = plan.items.find((i) => i.id === toggleItemId);
   if (toggled) await db.planItem.update({ where: { id: toggled.id }, data: { done: !toggled.done } });
   if (toggled && !toggled.done) void tell(`${auth.user.displayName} ticked off "${toggled.text}" ✅`);
-  if (startsAt || fields.title || fields.location) void tell(`${auth.user.displayName} changed the plan details`);
+  if (startsAt || fields.title || fields.location || fields.category) void tell(`${auth.user.displayName} changed the plan details`);
   if (removeItemId) await db.planItem.deleteMany({ where: { id: removeItemId, planId } });
   return Response.json({ ok: true });
 }

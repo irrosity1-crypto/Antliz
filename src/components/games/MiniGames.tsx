@@ -1,20 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Lock, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { confetti } from "@/lib/confetti";
-import type { GameDto, TicTacToeState } from "@/lib/games";
+import { sendToChat, usePlayLevel } from "@/lib/game-client";
+import { TTT_GAMES_PER_MODE, TTT_MODES, type GameDto, type TicTacToeState } from "@/lib/games";
 import { haptics } from "@/motion/haptics";
 
 type People = { me: { id: string; name: string }; partner: { id: string; name: string } };
 
-// ─── Tic-tac-toe, live between the two phones ────────────────────────────────
+// ─── Tic-tac-toe, live between the two phones, with bigger boards to unlock ──
 
 export function TicTacToe({ me, partner }: People) {
   const [game, setGame] = useState<GameDto | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState(0);
+  const { progress, reload } = usePlayLevel("tictactoe");
 
   const load = useCallback(async () => {
     const res = await api<{ open: GameDto | null; recent: GameDto[] }>("/games?kind=tictactoe").catch(() => null);
@@ -28,16 +31,20 @@ export function TicTacToe({ me, partner }: People) {
   }, [load]);
 
   const s = game?.state as TicTacToeState | undefined;
+  const size = s?.size ?? 3;
   const myMark = s ? (s.x === me.id ? "x" : "o") : "x";
   const myTurn = Boolean(s && !s.winner && s.turn === me.id && game?.status === "open");
+  const played = (progress?.level ?? 1) - 1;
+  const unlocked = Math.min(TTT_MODES.length, 1 + Math.floor(played / TTT_GAMES_PER_MODE));
 
   useEffect(() => {
+    if (s?.winner) void reload();
     if (s?.winner && s.winner !== "draw" && s.winner === myMark) confetti();
-  }, [s?.winner, myMark]);
+  }, [s?.winner, myMark, reload]);
 
   async function start() {
     setBusy(true);
-    const res = await api<{ game: GameDto }>("/games", { method: "POST", json: { kind: "tictactoe" } }).catch(() => null);
+    const res = await api<{ game: GameDto }>("/games", { method: "POST", json: { kind: "tictactoe", mode } }).catch(() => null);
     if (res) setGame(res.game);
     setBusy(false);
   }
@@ -61,16 +68,18 @@ export function TicTacToe({ me, partner }: People) {
         : myTurn ? "Your turn" : `Waiting for ${partner.name}...`;
 
   const glyph = (m: string) => (m === "x" ? "❌" : m === "o" ? "⭕" : "");
+  const finished = !s || Boolean(s.winner);
+  const cellText = size <= 3 ? "text-5xl" : size === 4 ? "text-4xl" : size === 5 ? "text-3xl" : "text-2xl";
 
   return (
-    <section className="flex flex-col items-center gap-6">
-      <p className="text-headline-sm font-display text-ink">{status}</p>
+    <section className="flex flex-col items-center gap-5">
+      <p className="font-display text-headline-sm text-ink">{status}</p>
       {s && (
         <p className="text-body-sm text-ink-muted">
-          You are <span className="az-emoji">{glyph(myMark)}</span> · {partner.name} is <span className="az-emoji">{glyph(myMark === "x" ? "o" : "x")}</span>
+          {TTT_MODES.find((m) => m.size === size)?.label ?? "Classic"} · you are <span className="az-emoji">{glyph(myMark)}</span>
         </p>
       )}
-      <div className="grid w-full max-w-xs grid-cols-3 gap-2">
+      <div className="grid w-full max-w-sm gap-1.5" style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}>
         {(s?.board ?? Array(9).fill("")).map((m, i) => (
           <button
             key={i}
@@ -78,22 +87,45 @@ export function TicTacToe({ me, partner }: People) {
             onClick={() => void play(i)}
             disabled={!myTurn || Boolean(m)}
             aria-label={`Square ${i + 1}`}
-            className={"az-emoji grid aspect-square place-items-center rounded-2xl text-5xl shadow-sm transition-transform active:scale-95 " + (s?.line?.includes(i) ? "bg-amber-100" : "bg-surface")}
+            className={"az-emoji grid aspect-square place-items-center rounded-xl shadow-sm transition-transform active:scale-95 " + cellText + " " + (s?.line?.includes(i) ? "bg-amber-100" : "bg-surface")}
           >
             {glyph(m)}
           </button>
         ))}
       </div>
-      {(!s || s.winner) && (
-        <Button loading={busy} onClick={() => void start()}><RotateCcw size={18} /> {s ? "Rematch (you go first)" : "New game"}</Button>
+      {finished && (
+        <div className="flex w-full flex-col gap-2">
+          <p className="text-label-md uppercase text-ink-muted">Choose a board</p>
+          <div className="grid grid-cols-2 gap-2">
+            {TTT_MODES.map((m, i) => {
+              const locked = i >= unlocked;
+              const gamesLeft = i * TTT_GAMES_PER_MODE - played;
+              return (
+                <button
+                  key={m.label}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => setMode(i)}
+                  className={"flex flex-col items-start gap-0.5 rounded-2xl px-3 py-2.5 text-left shadow-sm " + (mode === i ? "bg-accent text-on-accent" : locked ? "bg-surface-high text-ink-muted" : "bg-surface text-ink")}
+                >
+                  <span className="flex items-center gap-1 text-label-lg">{locked && <Lock size={12} />}{m.label}</span>
+                  <span className="text-label-sm opacity-80">{locked ? `${gamesLeft} more game${gamesLeft === 1 ? "" : "s"} to unlock` : `${m.win} in a row wins`}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Button loading={busy} onClick={() => void start()}><RotateCcw size={18} /> {s ? "New game (you go first)" : "Start game"}</Button>
+        </div>
       )}
     </section>
   );
 }
 
-// ─── Truth or dare ───────────────────────────────────────────────────────────
+// ─── Truth or dare: decks unlock as you play; send cards to each other ───────
 
-const DECK: Record<"sweet" | "funny" | "spicy", { truth: string[]; dare: string[] }> = {
+type Deck = "sweet" | "funny" | "spicy" | "wild";
+
+const DECK: Record<Deck, { truth: string[]; dare: string[] }> = {
   sweet: {
     truth: [
       "What's the moment you knew you loved me?", "What's your favourite thing about my smile?", "What's a dream you've never told me?",
@@ -136,29 +168,57 @@ const DECK: Record<"sweet" | "funny" | "spicy", { truth: string[]; dare: string[
       "Send me a 'goodnight' I won't forget.",
     ],
   },
+  wild: {
+    truth: [
+      "What's the boldest thing you'd do for me?", "What's a secret you've kept the longest?", "What's one rule you'd break with me?",
+      "What's the craziest place you'd travel with me tomorrow?", "What's something you've never admitted wanting?", "What's the wildest dream you've had about us?",
+      "If we had one night with no limits, what would we do?", "What do you want me to do more of in bed?", "What's a fantasy location for us?",
+      "What would you never say out loud, but would text?",
+    ],
+    dare: [
+      "Send a voice note describing our next night together in detail.", "Let me pick your outfit for our next date.", "Send a vault photo that will make me blush 🔒.",
+      "Plan a surprise date and tell me only the dress code.", "Write me a love letter and seal it in the app.", "Do your best seductive dance on video.",
+      "Text me something you've never said before.", "Set a spicy reminder for our next date and don't tell me what it says.", "Send me a kiss on video.",
+      "Tell me three things you want tonight.",
+    ],
+  },
 };
 
-export function TruthOrDare() {
-  const [level, setLevel] = useState<keyof typeof DECK>("sweet");
+/** Which decks are open at which level: new ones every 5 cards you play. */
+const UNLOCK: Record<Deck, number> = { sweet: 1, funny: 2, spicy: 3, wild: 5 };
+const LABEL: Record<Deck, string> = { sweet: "💗 Sweet", funny: "😂 Funny", spicy: "🔥 Spicy", wild: "😈 Wild" };
+
+export function TruthOrDare({ partnerName }: { partnerName: string }) {
+  const { progress, tick, toNext } = usePlayLevel("truthordare");
+  const [deck, setDeck] = useState<Deck>("sweet");
   const [card, setCard] = useState<{ type: "truth" | "dare"; text: string } | null>(null);
-  const levels = useMemo(() => [["sweet", "💗 Sweet"], ["funny", "😂 Funny"], ["spicy", "🔥 Spicy"]] as const, []);
+  const [sent, setSent] = useState(false);
+  const [levelUp, setLevelUp] = useState(false);
+  const level = progress?.level ?? 1;
 
   function draw(type: "truth" | "dare") {
     haptics.tap();
-    const pool = DECK[level][type];
+    const pool = DECK[deck][type];
     let text = pool[Math.floor(Math.random() * pool.length)]!;
     if (pool.length > 1) while (text === card?.text) text = pool[Math.floor(Math.random() * pool.length)]!;
     setCard({ type, text });
+    setSent(false);
+    void tick().then((up) => { if (up) { setLevelUp(true); confetti(); } });
   }
 
   return (
-    <section className="flex flex-col items-center gap-6">
-      <div className="flex gap-2">
-        {levels.map(([k, label]) => (
-          <button key={k} type="button" onClick={() => setLevel(k)} className={"az-emoji rounded-full px-4 py-2 text-label-lg " + (level === k ? "bg-accent text-on-accent" : "bg-surface text-ink-secondary shadow-sm")}>
-            {label}
-          </button>
-        ))}
+    <section className="flex flex-col items-center gap-5">
+      <p className="text-body-sm text-ink-muted">Level {level}{toNext ? ` · ${toNext} more card${toNext === 1 ? "" : "s"} to level ${level + 1}` : ""}</p>
+      {levelUp && <p className="ll-rise rounded-full bg-amber-100 px-4 py-1.5 text-label-lg text-amber-800">🎉 Level up! New cards may be unlocked</p>}
+      <div className="flex flex-wrap justify-center gap-2">
+        {(Object.keys(DECK) as Deck[]).map((k) => {
+          const locked = level < UNLOCK[k];
+          return (
+            <button key={k} type="button" disabled={locked} onClick={() => setDeck(k)} className={"az-emoji flex items-center gap-1 rounded-full px-4 py-2 text-label-lg " + (deck === k ? "bg-accent text-on-accent" : locked ? "bg-surface-high text-ink-muted" : "bg-surface text-ink-secondary shadow-sm")}>
+              {locked && <Lock size={12} />}{LABEL[k]}{locked ? ` · Lv ${UNLOCK[k]}` : ""}
+            </button>
+          );
+        })}
       </div>
       <div className={"ll-rise flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-3xl p-8 text-center shadow-lg " + (card?.type === "dare" ? "bg-gradient-to-br from-flame-500 to-flame-400 text-white" : "bg-surface text-ink")} key={card?.text ?? "empty"}>
         {card ? (
@@ -167,9 +227,22 @@ export function TruthOrDare() {
             <p className="font-display text-headline-md">{card.text}</p>
           </>
         ) : (
-          <p className="text-body-lg text-ink-secondary">Pick truth or dare. Send your answer in chat 😉</p>
+          <p className="text-body-lg text-ink-secondary">Pick truth or dare, then send it to {partnerName} 😉</p>
         )}
       </div>
+      {card && (
+        <Button
+          variant="secondary"
+          className="w-full"
+          disabled={sent}
+          onClick={async () => {
+            await sendToChat(`${card.type === "truth" ? "🤔 Truth" : "🔥 Dare"} for you: ${card.text}`).catch(() => {});
+            setSent(true);
+          }}
+        >
+          <Send size={17} /> {sent ? `Sent to ${partnerName} in chat` : `Send to ${partnerName}`}
+        </Button>
+      )}
       <div className="flex w-full gap-3">
         <Button variant="secondary" className="flex-1" onClick={() => draw("truth")}>Truth</Button>
         <Button className="flex-1" onClick={() => draw("dare")}>Dare</Button>

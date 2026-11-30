@@ -8,6 +8,8 @@ import { confetti } from "@/lib/confetti";
 import type { GameDto, KnowMeState } from "@/lib/games";
 import { KNOW_ME_BY_ID, knowMeVerdict } from "@/lib/knowme";
 import { haptics } from "@/motion/haptics";
+import { knowMeCount } from "@/lib/games";
+import { usePlayLevel } from "@/lib/game-client";
 
 type People = { me: { id: string; name: string }; partner: { id: string; name: string } };
 
@@ -20,6 +22,8 @@ export function KnowMe({ me, partner }: People) {
   const [last, setLast] = useState<GameDto | null>(null);
   const [picks, setPicks] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
+  const { progress, reload } = usePlayLevel("knowme");
+  const level = progress?.level ?? 1;
 
   const load = useCallback(async () => {
     const res = await api<{ open: GameDto | null; recent: GameDto[] }>("/games?kind=knowme").catch(() => null);
@@ -49,6 +53,7 @@ export function KnowMe({ me, partner }: People) {
     setPicks([]);
     setBusy(false);
     if (res?.game.status === "done") {
+      void reload();
       setGame(null);
       setLast(res.game);
       const s = res.game.state as KnowMeState;
@@ -116,7 +121,8 @@ export function KnowMe({ me, partner }: People) {
     <section className="flex flex-col gap-5">
       <div className="flex flex-col items-center gap-3 rounded-3xl bg-gradient-to-tr from-flame-500 to-flame-400 p-6 text-center text-white shadow-md">
         <span className="az-emoji text-5xl">🤔💞</span>
-        <p className="text-body-md opacity-90">Answer 8 questions about yourself. {partner.name} guesses what you said.</p>
+        <p className="font-display text-title-md">Level {level}</p>
+        <p className="text-body-md opacity-90">Answer {knowMeCount(level)} questions about yourself. {partner.name} guesses. 60% right levels you both up, and rounds get longer.</p>
         <Button variant="quiet" loading={busy} onClick={() => void start()}>Start a round about me</Button>
       </div>
       {ls?.guesses && ls.answers && (
