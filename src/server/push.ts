@@ -1,0 +1,68 @@
+import webpush, { type PushSubscription as WebPushSubscription } from "web-push";
+import { db } from "@/server/db";
+
+/**
+ * Web Push, ported from Nova. The payload is encrypted to keys only the phone
+ * holds, so Google and Apple relay bytes they cannot read. Missing VAPID keys
+ * never throw: the app simply runs without notifications.
+ */
+
+const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY ?? "";
+const SUBJECT = process.env.VAPID_SUBJECT ?? "mailto:nobody@example.com";
+
+let configured = false;
+function configure(): boolean {
+  if (configured) return true;
+  if (!PUBLIC_KEY || !PRIVATE_KEY) return false;
+  webpush.setVapidDetails(SUBJECT, PUBLIC_KEY, PRIVATE_KEY);
+  configured = true;
+  return true;
+}
+
+export type PushMessage = {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+  urgent?: boolean;
+};
+
+function toSubscription(row: { endpoint: string; keys: unknown }): WebPushSubscription | null {
+  const keys = row.keys as { p256dh?: string; auth?: string } | null;
+  if (!keys?.p256dh || !keys.auth) return null;
+  return { endpoint: row.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
+}
+
+/** Never throws: a notification that fails must not undo what caused it. */
+export async function sendPush(userId: string | null | undefined, message: PushMessage): Promise<void> {
+  if (!userId || !configure()) return;
+  try {
+    const rows = await db.pushSubscription.findMany({ where: { userId } });
+    const dead: string[] = [];
+    const payload = JSON.stringify({
+      ...message,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-72.png",
+    });
+    await Promise.all(
+      rows.map(async (row) => {
+        const sub = toSubscription(row);
+        if (!sub) return void dead.push(row.id);
+        try {
+          await webpush.sendNotification(sub, payload, {
+            TTL: 24 * 60 * 60,
+            urgency: message.urgent ? "high" : "normal",
+            topic: message.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "general",
+          });
+        } catch (err) {
+          const status = (err as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) dead.push(row.id);
+        }
+      }),
+    );
+    if (dead.length) await db.pushSubscription.deleteMany({ where: { id: { in: dead } } });
+  } catch {
+    // Best effort only.
+  }
+}

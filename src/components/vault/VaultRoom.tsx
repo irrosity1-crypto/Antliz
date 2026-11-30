@@ -1,0 +1,258 @@
+"use client";
+
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { EyeOff, KeyRound, Lock, Siren, Timer, X } from "lucide-react";
+import { ActionSheet, type Action } from "@/components/chat/ActionSheet";
+import { Bubble } from "@/components/chat/Bubble";
+import { ChatHeader, DayChip, TypingBubble } from "@/components/chat/ChatHeader";
+import { Composer } from "@/components/chat/Composer";
+import { dayLabel, grouped, presence, sameDay } from "@/components/chat/time";
+import { Sheet } from "@/components/ui/Sheet";
+import { openSealed, VaultMediaTile } from "@/components/vault/VaultMedia";
+import { useVault, type Plain } from "@/hooks/useVault";
+import { ApiError, api } from "@/lib/api";
+import { decryptMeta, rewrapVault, type FileMeta } from "@/lib/vault-crypto";
+
+type Props = { cryptoKey: CryptoKey; me: { id: string; displayName: string }; partnerName: string; onLock: () => void };
+
+/**
+ * The inside of the vault: a dark, end-to-end encrypted chat for the things
+ * that are only for each other. Same feel as the main chat, but every byte the
+ * server holds is ciphertext.
+ */
+export function VaultRoom({ cryptoKey, me, partnerName, onLock }: Props) {
+  const router = useRouter();
+  const vault = useVault(cryptoKey, me.id, onLock);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [viewOnce, setViewOnce] = useState(false);
+  const [acting, setActing] = useState<Plain | null>(null);
+  const [viewer, setViewer] = useState<{ src: string; meta: FileMeta; consumeId?: string } | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [hiddenNow, setHiddenNow] = useState(false);
+
+  const flash = (t: string) => {
+    setToast(t);
+    window.setTimeout(() => setToast(null), 2500);
+  };
+
+  // A screen that's being switched away from shows nothing in the app switcher.
+  useEffect(() => {
+    const onVis = () => setHiddenNow(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [vault.messages.length, vault.partner.typing]);
+
+  function panic() {
+    onLock();
+    router.replace("/home");
+  }
+
+  async function openViewOnce(m: Plain) {
+    try {
+      const ref = m.media[0];
+      if (!ref) return;
+      const meta = await decryptMeta(cryptoKey, ref.metaCipher, ref.metaIv);
+      const src = await openSealed(cryptoKey, ref, meta);
+      setViewer({ src, meta, consumeId: m.id });
+    } catch {
+      flash("That one is gone.");
+    }
+  }
+
+  function closeViewer() {
+    if (viewer?.consumeId) {
+      void vault.consume(viewer.consumeId);
+      URL.revokeObjectURL(viewer.src);
+    }
+    setViewer(null);
+  }
+
+  const actions = useMemo<Action[]>(() => {
+    const m = acting;
+    if (!m) return [];
+    const list: Action[] = [];
+    if (m.text) {
+      const text = m.text;
+      list.push({ label: "Copy", icon: "copy", run: () => { void navigator.clipboard?.writeText(text); flash("Copied"); } });
+    }
+    if (m.authorId === me.id) {
+      list.push({ label: "Destroy for both of us", icon: "delete", danger: true, run: () => void vault.unsend(m.id) });
+    }
+    return list;
+  }, [acting, me.id, vault]);
+
+  const rows = vault.messages;
+
+  return (
+    <div className="ll-night fixed inset-0 z-[55] flex flex-col bg-[var(--ll-bg)] text-white">
+      <ChatHeader
+        dark
+        name={`${partnerName} · Vault`}
+        status={presence(vault.partner.lastActiveAt, vault.partner.typing)}
+        right={
+          <>
+            <button type="button" onClick={() => setMenu(true)} aria-label="Vault settings" className="grid size-10 place-items-center rounded-full text-white/70"><KeyRound size={20} /></button>
+            <button type="button" onClick={panic} aria-label="Panic: lock and leave" className="grid size-10 place-items-center rounded-full bg-flame-600 text-white"><Siren size={18} /></button>
+          </>
+        }
+      />
+
+      <div ref={scroller} className={"flex-1 overflow-y-auto overscroll-contain px-3 pb-2 transition-[filter] " + (hiddenNow ? "blur-2xl" : "")}>
+        <div className="mx-auto flex max-w-2xl flex-col">
+          <div className="mx-auto my-4 max-w-xs rounded-2xl bg-white/5 px-4 py-3 text-center text-body-sm text-white/60">
+            🔐 Messages here are end-to-end encrypted. They lock the moment you leave.
+          </div>
+          {rows.map((m, i) => {
+            const prev = rows[i - 1];
+            const newDay = !prev || !sameDay(prev.createdAt, m.createdAt);
+            const mine = m.authorId === me.id;
+            if (m.deleted) {
+              return (
+                <Fragment key={m.id}>
+                  {newDay && <DayChip dark label={dayLabel(m.createdAt)} />}
+                  <div className={"mt-2.5 flex " + (mine ? "justify-end" : "justify-start")}>
+                    <span className="rounded-[1.15rem] bg-white/5 px-3 py-2 text-body-sm italic text-white/50">🔥 Destroyed</span>
+                  </div>
+                </Fragment>
+              );
+            }
+            return (
+              <Fragment key={m.id}>
+                {newDay && <DayChip dark label={dayLabel(m.createdAt)} />}
+                <Bubble
+                  dark
+                  mine={mine}
+                  grouped={!newDay && grouped(prev, m)}
+                  body={m.viewOnce ? null : m.text}
+                  createdAt={m.createdAt}
+                  tick={mine ? (m.seq <= vault.partner.readSeq ? "read" : "sent") : undefined}
+                  onActions={() => setActing(m)}
+                >
+                  {m.viewOnce ? (
+                    mine || m.consumed ? (
+                      <span className="flex items-center gap-2 px-1 py-1 text-body-md text-white/70">
+                        <Timer size={18} /> View once · {m.consumed ? "Opened" : mine ? "Not opened yet" : "Opened"}
+                      </span>
+                    ) : (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); void openViewOnce(m); }} className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-body-md">
+                        <Timer size={18} className="text-flame-300" /> View once · tap to open
+                      </button>
+                    )
+                  ) : (
+                    m.media.length > 0 && (
+                      <span className="flex flex-col gap-1">
+                        {m.media.map((ref) => (
+                          <VaultMediaTile key={ref.id} cryptoKey={cryptoKey} media={ref} onOpen={(src, meta) => setViewer({ src, meta })} />
+                        ))}
+                      </span>
+                    )
+                  )}
+                </Bubble>
+              </Fragment>
+            );
+          })}
+          {vault.partner.typing && <TypingBubble dark />}
+        </div>
+      </div>
+
+      {toast && <div className="ll-rise absolute bottom-32 left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-body-sm text-dawn-900 shadow-lg">{toast}</div>}
+
+      <div className="mx-auto w-full max-w-2xl shrink-0 pb-safe">
+        {vault.busy && <p className="px-4 pb-1 text-body-sm text-white/60">{vault.busy}</p>}
+        <Composer
+          dark
+          placeholder="Private message"
+          accept="image/*,video/*"
+          onTyping={vault.typing}
+          onSend={(text) => void vault.sendText(text).catch(() => flash("Not sent. Try again."))}
+          onFiles={(files) => {
+            void vault.sendFiles(files, viewOnce).then(() => setViewOnce(false)).catch((e) => flash(e instanceof Error ? e.message : "Upload failed."));
+          }}
+          onVoice={(blob) => {
+            const file = new File([blob], "voice", { type: blob.type });
+            void vault.sendFiles([file], false).catch(() => flash("Voice note failed."));
+          }}
+          extra={
+            <button
+              type="button"
+              onClick={() => setViewOnce(!viewOnce)}
+              className={"flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-label-lg transition-colors " + (viewOnce ? "bg-flame-500 text-white" : "bg-white/10 text-white/70")}
+            >
+              <Timer size={15} /> View once {viewOnce ? "on: next photo disappears after it's opened" : "off"}
+            </button>
+          }
+        />
+      </div>
+
+      <ActionSheet open={acting !== null} onClose={() => setActing(null)} actions={actions} />
+
+      <Sheet open={menu} onClose={() => setMenu(false)} label="Vault settings">
+        <VaultSettings cryptoKey={cryptoKey} onDone={(msg) => { setMenu(false); flash(msg); }} onLock={onLock} />
+      </Sheet>
+
+      {viewer && (
+        <div className="ll-fade fixed inset-0 z-[80] flex flex-col bg-black" onContextMenu={(e) => e.preventDefault()}>
+          <div className="flex items-center justify-between p-3 pt-safe">
+            <button type="button" onClick={closeViewer} aria-label="Close" className="grid size-11 place-items-center rounded-full bg-white/10"><X /></button>
+            {viewer.consumeId && <span className="flex items-center gap-1.5 text-body-sm text-white/70"><EyeOff size={15} /> Disappears when you close it</span>}
+            <span className="size-11" />
+          </div>
+          <div className={"flex flex-1 items-center justify-center p-2 " + (hiddenNow ? "blur-2xl" : "")}>
+            {viewer.meta.mime.startsWith("video/") ? (
+              <video src={viewer.src} controls autoPlay playsInline controlsList="nodownload" className="max-h-full max-w-full" />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={viewer.src} alt="" draggable={false} className="max-h-full max-w-full select-none object-contain" />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VaultSettings({ cryptoKey, onDone, onLock }: { cryptoKey: CryptoKey; onDone: (msg: string) => void; onLock: () => void }) {
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+
+  async function change(e: React.FormEvent) {
+    e.preventDefault();
+    if (next.length < 8) return setError("Use at least 8 characters.");
+    if (next !== again) return setError("They don't match.");
+    setWorking(true);
+    try {
+      await api("/vault/password", { method: "POST", json: await rewrapVault(cryptoKey, next) });
+      onDone("Vault password changed. Tell them the new one in person 🤫");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't change it.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  const field = "w-full rounded-2xl bg-surface-low px-4 py-3 text-body-lg text-ink focus:outline-none focus:ring-2 focus:ring-accent";
+  return (
+    <form onSubmit={change} className="flex flex-col gap-3 p-3">
+      <h2 className="flex items-center gap-2 text-title-md text-ink"><KeyRound size={18} /> Change vault password</h2>
+      <p className="text-body-sm text-ink-secondary">Nothing is re-encrypted; the vault key is simply re-sealed under the new password. You both use the same one.</p>
+      <input className={field} type="password" placeholder="New vault password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+      <input className={field} type="password" placeholder="Again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+      {error && <p className="text-body-sm text-error">{error}</p>}
+      <button type="submit" disabled={working} className="rounded-full bg-gradient-to-tr from-accent to-accent-bright px-5 py-3 font-semibold text-on-accent disabled:opacity-50">
+        {working ? "Sealing..." : "Change password"}
+      </button>
+      <button type="button" onClick={onLock} className="flex items-center justify-center gap-2 rounded-full bg-surface-low px-5 py-3 font-semibold text-ink">
+        <Lock size={16} /> Lock now
+      </button>
+    </form>
+  );
+}

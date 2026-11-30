@@ -1,0 +1,298 @@
+// Antliz — a private space for exactly two people.
+//
+// Everything that is not the vault is stored as ordinary rows. Everything in the
+// vault is ciphertext the server cannot read: the key only ever exists inside
+// the two phones (see src/lib/vault-crypto.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+
+  // Chat presence. Typing is a timestamp rather than a flag so a closed tab
+  // stops "typing" on its own.
+  typingUntil      DateTime?
+  vaultTypingUntil DateTime?
+  chatDeliveredSeq Int       @default(0)
+  chatReadSeq      Int       @default(0)
+  vaultReadSeq     Int       @default(0)
+
+  mood     String?
+  moodNote String?
+  moodAt   DateTime?
+
+  sessions      Session[]
+  vaultSessions VaultSession[]
+  messages      Message[]
+  reactions     Reaction[]
+  media         Media[]
+  push          PushSubscription[]
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastSeenAt DateTime  @default(now())
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// One row (id = 1): what belongs to the two of you rather than to either.
+model Couple {
+  id            Int       @id @default(1)
+  togetherSince DateTime?
+
+  // Vault. The server holds the data key only in wrapped (encrypted) form and a
+  // hash of a value derived from the password: never the password, never the key.
+  vaultSalt       String?
+  vaultIterations Int?
+  vaultWrappedKey String?
+  vaultWrapIv     String?
+  vaultAuthHash   String?
+  vaultFailures   Int       @default(0)
+  vaultLockedTill DateTime?
+}
+
+model VaultSession {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum MediaStatus {
+  UPLOADING
+  READY
+  FAILED
+}
+
+model Media {
+  id         String      @id @default(cuid())
+  ownerId    String
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  storageKey String      @unique
+  mime       String
+  sizeBytes  Int
+  width      Int?
+  height     Int?
+  status     MediaStatus @default(UPLOADING)
+  createdAt  DateTime    @default(now())
+  deletedAt  DateTime?
+
+  messages MessageMedia[]
+  gallery  GalleryItem?
+  memories MemoryMedia[]
+}
+
+model Message {
+  id        String    @id @default(cuid())
+  seq       Int       @unique @default(autoincrement())
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String?
+  replyToId String?
+  replyTo   Message?  @relation("Reply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[] @relation("Reply")
+  clientKey String    @unique
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  deletedAt DateTime?
+  // Bumped on edit, delete and reaction so a poll picks the change up.
+  updatedAt DateTime  @updatedAt
+
+  media     MessageMedia[]
+  reactions Reaction[]
+
+  @@index([updatedAt])
+}
+
+model MessageMedia {
+  messageId String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  position  Int     @default(0)
+
+  @@id([messageId, mediaId])
+}
+
+/// One reaction per person per message, as WhatsApp does: reacting again replaces it.
+model Reaction {
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String
+  createdAt DateTime @default(now())
+
+  @@id([messageId, userId])
+}
+
+model GalleryItem {
+  id        String   @id @default(cuid())
+  mediaId   String   @unique
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  addedById String
+  album     String?
+  caption   String?
+  favorite  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Memory {
+  id         String        @id @default(cuid())
+  authorId   String
+  title      String
+  body       String?
+  happenedOn DateTime
+  place      String?
+  mood       String?
+  createdAt  DateTime      @default(now())
+  media      MemoryMedia[]
+
+  @@index([happenedOn])
+}
+
+model MemoryMedia {
+  memoryId String
+  memory   Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  mediaId  String
+  media    Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  position Int    @default(0)
+
+  @@id([memoryId, mediaId])
+}
+
+model Plan {
+  id          String     @id @default(cuid())
+  title       String
+  notes       String?
+  category    String     @default("date")
+  startsAt    DateTime
+  allDay      Boolean    @default(false)
+  location    String?
+  createdById String
+  createdAt   DateTime   @default(now())
+  items       PlanItem[]
+
+  @@index([startsAt])
+}
+
+model PlanItem {
+  id       String  @id @default(cuid())
+  planId   String
+  plan     Plan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  text     String
+  done     Boolean @default(false)
+  position Int     @default(0)
+}
+
+model BucketItem {
+  id          String    @id @default(cuid())
+  text        String
+  emoji       String    @default("✨")
+  createdById String
+  doneAt      DateTime?
+  doneById    String?
+  createdAt   DateTime  @default(now())
+}
+
+/// A letter sealed until a date. Nobody, not even its author, can read the
+/// body through the API before openOn.
+model Letter {
+  id          String    @id @default(cuid())
+  authorId    String
+  recipientId String
+  title       String
+  body        String
+  openOn      DateTime
+  openedAt    DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model DailyAnswer {
+  id        String   @id @default(cuid())
+  day       String
+  userId    String
+  answer    String
+  createdAt DateTime @default(now())
+
+  @@unique([day, userId])
+}
+
+model Nudge {
+  id        String   @id @default(cuid())
+  fromId    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  keys      Json
+  createdAt DateTime @default(now())
+}
+
+// ─── Vault: everything below is ciphertext ────────────────────────────────────
+
+model VaultMessage {
+  id         String       @id @default(cuid())
+  seq        Int          @unique @default(autoincrement())
+  authorId   String
+  cipher     String?
+  iv         String?
+  viewOnce   Boolean      @default(false)
+  consumedAt DateTime?
+  clientKey  String       @unique
+  createdAt  DateTime     @default(now())
+  deletedAt  DateTime?
+  updatedAt  DateTime     @updatedAt
+  media      VaultMedia[]
+
+  @@index([updatedAt])
+}
+
+model VaultMedia {
+  id         String        @id @default(cuid())
+  ownerId    String
+  messageId  String?
+  message    VaultMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  storageKey String        @unique
+  sizeBytes  Int
+  // iv for the file bytes; the real type and name live encrypted in meta.
+  iv         String
+  metaCipher String
+  metaIv     String
+  status     MediaStatus   @default(UPLOADING)
+  createdAt  DateTime      @default(now())
+  deletedAt  DateTime?
+}
