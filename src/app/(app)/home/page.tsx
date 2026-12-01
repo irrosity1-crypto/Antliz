@@ -30,12 +30,14 @@ export default async function Home() {
   const dayStart = startOfToday();
 
   const question = await questionForDay(day);
-  const [couple, nextPlan, answers, nudges, sentNudges, letters, recent, memories] = await Promise.all([
+  const [couple, nextPlan, answers, nudges, sentNudges, theirNote, myNote, letters, recent, memories] = await Promise.all([
     db.couple.findUnique({ where: { id: 1 } }),
     db.plan.findFirst({ where: { startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" } }),
     db.dailyAnswer.findMany({ where: { day } }),
     partner ? db.nudge.count({ where: { fromId: partner.id, createdAt: { gte: dayStart } } }) : 0,
     db.nudge.count({ where: { fromId: me.id, createdAt: { gte: dayStart } } }),
+    partner ? db.nudge.findFirst({ where: { fromId: partner.id, createdAt: { gte: dayStart }, note: { not: null } }, orderBy: { createdAt: "desc" }, select: { note: true } }) : null,
+    db.nudge.findFirst({ where: { fromId: me.id, createdAt: { gte: dayStart }, note: { not: null } }, orderBy: { createdAt: "desc" }, select: { note: true } }),
     db.letter.count({ where: { recipientId: me.id, openOn: { lte: new Date() }, openedAt: null } }),
     db.galleryItem.findMany({ include: { media: true }, orderBy: { createdAt: "desc" }, take: 6 }),
     db.memory.findMany({
@@ -107,7 +109,7 @@ export default async function Home() {
         </Link>
       )}
 
-      <Nudge key={day} partnerName={partnerName} received={nudges} sent={sentNudges} />
+      <Nudge key={day} partnerName={partnerName} received={nudges} sent={sentNudges} theirNote={theirNote?.note ?? null} myNote={myNote?.note ?? null} />
 
       <Mood
         me={{ name: me.displayName, mood: me.mood, note: me.moodNote, at: me.moodAt?.toISOString() ?? null }}

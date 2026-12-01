@@ -252,6 +252,8 @@ model DailyAnswer {
 model Nudge {
   id        String   @id @default(cuid())
   fromId    String
+  // What they wrote with it, shown on the other person's home card for the day.
+  note      String?
   createdAt DateTime @default(now())
 
   @@index([createdAt])
