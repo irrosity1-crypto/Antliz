@@ -84,6 +84,8 @@ export async function POST(req: Request) {
       tag: "chat",
       urgent: true,
       mediaId: photo,
+      // Lets the notification offer Reply / Play / ❤️ without opening the app.
+      extra: { kind: "chat", messageId: row.id, voice: row.media.some((m) => m.media.mime.startsWith("audio/")) },
     });
   }
   return Response.json({ message: toDto(row) }, { status: created ? 201 : 200 });

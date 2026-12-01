@@ -8,7 +8,7 @@ import { Mood } from "@/components/home/Mood";
 import { Nudge } from "@/components/home/Nudge";
 import { requirePair } from "@/server/auth/guard";
 import { db } from "@/server/db";
-import { daysTogether, nextAnniversary, todayKey } from "@/lib/days";
+import { daysTogether, nextAnniversary, startOfToday, todayKey } from "@/lib/days";
 import { CATEGORIES } from "@/lib/questions";
 import { questionForDay } from "@/server/daily";
 import { APP_NAME } from "@/lib/brand";
@@ -27,14 +27,15 @@ export default async function Home() {
   const { me, partner } = await requirePair();
   const partnerName = partner?.displayName ?? "them";
   const day = todayKey();
-  const startOfToday = new Date(Date.now() - 24 * 3_600_000);
+  const dayStart = startOfToday();
 
   const question = await questionForDay(day);
-  const [couple, nextPlan, answers, nudges, letters, recent, memories] = await Promise.all([
+  const [couple, nextPlan, answers, nudges, sentNudges, letters, recent, memories] = await Promise.all([
     db.couple.findUnique({ where: { id: 1 } }),
     db.plan.findFirst({ where: { startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" } }),
     db.dailyAnswer.findMany({ where: { day } }),
-    partner ? db.nudge.count({ where: { fromId: partner.id, createdAt: { gte: startOfToday } } }) : 0,
+    partner ? db.nudge.count({ where: { fromId: partner.id, createdAt: { gte: dayStart } } }) : 0,
+    db.nudge.count({ where: { fromId: me.id, createdAt: { gte: dayStart } } }),
     db.letter.count({ where: { recipientId: me.id, openOn: { lte: new Date() }, openedAt: null } }),
     db.galleryItem.findMany({ include: { media: true }, orderBy: { createdAt: "desc" }, take: 6 }),
     db.memory.findMany({
@@ -106,7 +107,7 @@ export default async function Home() {
         </Link>
       )}
 
-      <Nudge partnerName={partnerName} received={nudges} />
+      <Nudge key={day} partnerName={partnerName} received={nudges} sent={sentNudges} />
 
       <Mood
         me={{ name: me.displayName, mood: me.mood, note: me.moodNote, at: me.moodAt?.toISOString() ?? null }}

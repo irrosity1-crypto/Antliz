@@ -30,3 +30,17 @@ export function nextAnniversary(since: Date): { date: Date; inDays: number; year
   return { date: new Date(date), inDays: Math.round((date - today) / DAY), years: new Date(date).getUTCFullYear() - s.getUTCFullYear() };
 }
 
+
+/** The instant today began (local midnight in the couple's timezone). */
+export function startOfToday(now = new Date()): Date {
+  const [y, m, d] = todayKey(now).split("-").map(Number);
+  const guess = Date.UTC(y!, m! - 1, d!);
+  // How far the timezone is from UTC at that moment, read back from Intl.
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: TZ, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date(guess))
+      .map((p) => [p.type, p.value]),
+  );
+  const asLocal = Date.UTC(+parts.year!, +parts.month! - 1, +parts.day!, +parts.hour!, +parts.minute!);
+  return new Date(guess - (asLocal - guess));
+}

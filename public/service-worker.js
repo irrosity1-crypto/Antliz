@@ -3,12 +3,14 @@
  *   1. receive a push and show it, even with the app closed
  *   2. open the right screen when the notification is tapped
  *   3. keep the app openable from the home screen when offline
+ *   4. reply to, heart, or play a chat message straight from the notification
+ *      (chat only: vault notifications never carry anything to act on)
  *
  * It never caches anything from /api/ and never caches signed storage URLs,
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v5";
+const VERSION = "az-v6";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
@@ -76,6 +78,7 @@ self.addEventListener("push", (event) => {
     }
 
     const isCall = p.kind === "call";
+    const isChat = p.kind === "chat" && typeof p.messageId === "string";
     if (!isCall) {
       // Already looking at that exact screen? Don't buzz about what's in front of you.
       const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -96,10 +99,17 @@ self.addEventListener("push", (event) => {
       requireInteraction: Boolean(p.requireInteraction),
       vibrate: p.vibrate || [80, 40, 80],
       timestamp: Date.now(),
-      data: { url, callId: p.callId || null },
+      data: { url, callId: p.callId || null, messageId: isChat ? p.messageId : null },
       actions: isCall
         ? [{ action: "answer", title: "Answer" }, { action: "decline", title: "Decline" }]
-        : [],
+        : isChat
+          ? [
+              // Android types the reply right in the notification; elsewhere
+              // the button opens the small reply screen instead.
+              { action: "reply", type: "text", title: "Reply", placeholder: "Message…" },
+              p.voice ? { action: "play", title: "▶ Play" } : { action: "heart", title: "❤️" },
+            ]
+          : [],
     });
 
     // The same unread count as the in-app bell, on the home-screen icon.
@@ -122,6 +132,45 @@ self.addEventListener("notificationclick", (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: "declined" }),
     }).catch(() => {}));
+    return;
+  }
+
+  const quick = (path) => {
+    const u = new URL(path, self.location.origin);
+    u.searchParams.set("src", "notification");
+    return self.clients.openWindow ? self.clients.openWindow(u.href) : undefined;
+  };
+
+  if (data.messageId && event.action === "reply") {
+    const text = (event.reply || "").trim();
+    // No inline typing on this phone: open the little reply screen.
+    if (!text) { event.waitUntil(quick("/quick/" + data.messageId + "?reply=1")); return; }
+    event.waitUntil(fetch("/api/v1/chat/messages", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ body: text, replyToId: data.messageId, clientKey: "sw-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10) }),
+    }).then((res) => {
+      if (!res.ok) throw new Error(String(res.status));
+      return self.registration.showNotification("Sent 💗", { body: text, tag: "chat-sent", silent: true, icon: "/icons/icon-192.png", badge: "/icons/badge-72.png" })
+        .then(() => setTimeout(() => self.registration.getNotifications({ tag: "chat-sent" }).then((ns) => ns.forEach((n) => n.close())), 4000));
+    }).catch(() => quick("/quick/" + data.messageId + "?reply=1")));
+    return;
+  }
+
+  if (data.messageId && event.action === "heart") {
+    event.waitUntil(fetch("/api/v1/chat/messages/" + data.messageId + "/reactions", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emoji: "❤️" }),
+    }).catch(() => {}));
+    return;
+  }
+
+  // A service worker can't make sound, so Play opens the small player screen.
+  if (data.messageId && event.action === "play") {
+    event.waitUntil(quick("/quick/" + data.messageId + "?play=1"));
     return;
   }
 

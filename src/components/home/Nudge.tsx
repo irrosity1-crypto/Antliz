@@ -4,10 +4,14 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { haptics } from "@/motion/haptics";
 
-/** One tap buzzes their phone. Hearts float up from the button. */
-export function Nudge({ partnerName, received }: { partnerName: string; received: number }) {
+/**
+ * One tap buzzes their phone. Hearts float up from the button. The card leads
+ * with what *they* sent you; your own taps show on their screen. Both counts
+ * start again at midnight.
+ */
+export function Nudge({ partnerName, received, sent: sentToday }: { partnerName: string; received: number; sent: number }) {
   const [hearts, setHearts] = useState<{ id: number; dx: number; e: string }[]>([]);
-  const [sent, setSent] = useState(0);
+  const [sent, setSent] = useState(sentToday);
 
   function send() {
     haptics.ceremonyRipple();
@@ -25,10 +29,14 @@ export function Nudge({ partnerName, received }: { partnerName: string; received
   return (
     <section className="relative flex items-center gap-4 overflow-visible rounded-3xl bg-gradient-to-tr from-flame-500 to-flame-400 p-5 text-white shadow-md">
       <div className="flex flex-1 flex-col gap-1">
-        <h2 className="font-display text-headline-sm">Thinking of {partnerName}?</h2>
+        <h2 className="font-display text-headline-sm">
+          {received > 0 ? `${partnerName} is thinking of you 🥹` : `Thinking of ${partnerName}?`}
+        </h2>
         <p className="text-body-sm opacity-90">
-          {received > 0 ? `${partnerName} thought of you ${received}× today 🥹` : "Send a little buzz to their phone."}
-          {sent > 0 && ` · You sent ${sent}`}
+          {received > 0
+            ? `${received === 1 ? "Once" : `${received} times`} today. Send one back?`
+            : "Send a little buzz to their phone."}
+          {sent > 0 && ` · You sent ${sent} today`}
         </p>
       </div>
       <button
