@@ -10,9 +10,10 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v7";
+const VERSION = "az-v8";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
+const PENDING_OPEN = "/__pending-open";
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -186,14 +187,26 @@ self.addEventListener("notificationclick", (event) => {
     const u = new URL(target, self.location.origin);
     u.searchParams.set("src", "notification");
     const url = u.href;
+    // iPhones don't always let us steer the app from here, so the page is
+    // also told directly, and a short-lived note is left for it to find when
+    // it opens (see ServiceWorker.tsx).
+    if (!data.callId) {
+      try {
+        const cache = await caches.open("pending-" + VERSION);
+        await cache.put(PENDING_OPEN, new Response(JSON.stringify({ url, at: Date.now() })));
+      } catch (e) { /* best effort */ }
+    }
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of wins) {
       if ("focus" in c) {
-        await c.focus();
-        if ("navigate" in c && !data.callId) { try { await c.navigate(url); } catch (e) {} }
+        try { await c.focus(); } catch (e) { /* iOS may refuse; carry on */ }
+        if (!data.callId) {
+          try { c.postMessage({ type: "open", url }); } catch (e) {}
+          if ("navigate" in c) { try { await c.navigate(url); } catch (e) {} }
+        }
         return;
       }
     }
-    if (self.clients.openWindow) await self.clients.openWindow(url);
+    if (self.clients.openWindow) { try { await self.clients.openWindow(url); } catch (e) {} }
   })());
 });
