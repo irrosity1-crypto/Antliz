@@ -98,7 +98,9 @@ self.addEventListener("push", (event) => {
       const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const target = new URL(url, self.location.origin).pathname;
       const looking = wins.some((c) => {
-        try { return c.focused && new URL(c.url).pathname === target; } catch (e) { return false; }
+        // iOS can report a backgrounded app as focused; it must also be visible,
+        // or the alert is swallowed (and iOS drops apps that push silently).
+        try { return c.focused && c.visibilityState === "visible" && new URL(c.url).pathname === target; } catch (e) { return false; }
       });
       if (looking) return;
     }

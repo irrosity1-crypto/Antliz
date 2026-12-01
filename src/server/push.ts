@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import webpush, { type PushSubscription as WebPushSubscription } from "web-push";
 import { db } from "@/server/db";
 import { presignView } from "@/server/media/r2";
@@ -67,7 +68,19 @@ function belongsInInbox(message: PushMessage): boolean {
  * Every notification is also saved to the in-app inbox (the bell), even when
  * push itself is off, so nothing is ever lost.
  */
-export async function sendPush(userId: string | null | undefined, message: PushMessage): Promise<void> {
+export function sendPush(userId: string | null | undefined, message: PushMessage): Promise<void> {
+  const task = deliver(userId, message);
+  // Routes fire this and return straight away. Without after(), Vercel may
+  // freeze the function before the push leaves, so the phone never hears of it.
+  try {
+    after(task);
+  } catch {
+    // Outside a request (or after() unavailable): the caller awaits it instead.
+  }
+  return task;
+}
+
+async function deliver(userId: string | null | undefined, message: PushMessage): Promise<void> {
   if (!userId) return;
   let unread: number | undefined;
   if (belongsInInbox(message)) {
@@ -85,6 +98,7 @@ export async function sendPush(userId: string | null | undefined, message: PushM
     const rows = await db.pushSubscription.findMany({ where: { userId } });
     const dead: string[] = [];
     const { extra, ttl, mediaId, ...rest } = message;
+    const replaces = extra?.kind === "call" || extra?.kind === "close";
     // Android shows the picture inside the notification. The link is signed and
     // short-lived, so it only works for the next hour and only for that photo.
     let image: string | undefined;
@@ -108,8 +122,13 @@ export async function sendPush(userId: string | null | undefined, message: PushM
         try {
           await webpush.sendNotification(sub, payload, {
             TTL: ttl ?? 24 * 60 * 60,
-            urgency: message.urgent ? "high" : "normal",
-            topic: message.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "general",
+            // Anything that shows a notification goes out "high": at "normal",
+            // Apple and Google hold it back while the phone sleeps on mobile data.
+            urgency: message.urgent || belongsInInbox(message) ? "high" : "normal",
+            // A topic makes the push service keep only the newest waiting push,
+            // so an offline phone would get one of five messages. Only a ringing
+            // call (re-sent every few seconds) should replace itself.
+            ...(replaces ? { topic: message.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "call" } : {}),
           });
         } catch (err) {
           const status = (err as { statusCode?: number }).statusCode;
