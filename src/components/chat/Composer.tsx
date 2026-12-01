@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Mic, Paperclip, SendHorizontal, Smile, Trash2, X, Keyboard } from "lucide-react";
+import { Camera, Mic, Paperclip, SendHorizontal, Smile, Trash2, X, Keyboard } from "lucide-react";
+import { CameraSheet } from "@/components/chat/CameraSheet";
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { useRecorder } from "@/hooks/useRecorder";
 import { suspendAutoLock } from "@/lib/lock-suspend";
@@ -25,6 +26,7 @@ type Props = {
 export function Composer(p: Props) {
   const [text, setText] = useState("");
   const [emoji, setEmoji] = useState(false);
+  const [camera, setCamera] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const rec = useRecorder();
@@ -131,6 +133,9 @@ export function Composer(p: Props) {
                 <button type="button" aria-label="Attach photos or videos" onClick={() => { suspendAutoLock(90_000); files.current?.click(); }} className="grid size-12 shrink-0 place-items-center opacity-60">
                   <Paperclip size={21} />
                 </button>
+                <button type="button" aria-label="Take a photo or video" onClick={() => { haptics.tap(); suspendAutoLock(15_000); setCamera(true); }} className="grid size-12 shrink-0 place-items-center opacity-60">
+                  <Camera size={21} />
+                </button>
               </>
             )}
           </div>
@@ -151,6 +156,7 @@ export function Composer(p: Props) {
       </div>
       {rec.error && <p className="px-3 text-body-sm text-error">{rec.error}</p>}
       {emoji && <EmojiPicker onPick={insert} dark={p.dark} />}
+      {camera && p.onFiles && <CameraSheet onClose={() => setCamera(false)} onCapture={(f) => p.onFiles!([f])} />}
     </div>
   );
 }
