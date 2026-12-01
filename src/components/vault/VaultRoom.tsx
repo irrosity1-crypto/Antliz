@@ -31,6 +31,7 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hiddenNow, setHiddenNow] = useState(false);
+  const [shielded, setShielded] = useState(false);
 
   const flash = (t: string) => {
     setToast(t);
@@ -43,6 +44,40 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
+
+  // A web page can't block screenshots the way a native app can, so a view-once
+  // photo or video goes dark whenever the window loses focus (desktop snipping
+  // tools, switching apps), on Print Screen, and when printing.
+  const isOnce = Boolean(viewer?.consumeId);
+  useEffect(() => {
+    if (!isOnce) return;
+    let timer = 0;
+    const away = () => setShielded(true);
+    const back = () => setShielded(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "PrintScreen") return;
+      setShielded(true);
+      void navigator.clipboard?.writeText("").catch(() => {});
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setShielded(!document.hasFocus()), 1500);
+    };
+    window.addEventListener("blur", away);
+    window.addEventListener("focus", back);
+    window.addEventListener("beforeprint", away);
+    window.addEventListener("afterprint", back);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("blur", away);
+      window.removeEventListener("focus", back);
+      window.removeEventListener("beforeprint", away);
+      window.removeEventListener("afterprint", back);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      setShielded(false);
+    };
+  }, [isOnce]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -205,22 +240,56 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
             {viewer.consumeId && <span className="flex items-center gap-1.5 text-body-sm text-white/70"><EyeOff size={15} /> Disappears when you close it</span>}
             <span className="size-11" />
           </div>
-          <div className={"flex flex-1 items-center justify-center p-2 " + (hiddenNow ? "blur-2xl" : "")}>
-            {viewer.meta.mime.startsWith("audio/") ? (
+          <div
+            className={
+              "relative flex flex-1 items-center justify-center p-2 " +
+              (isOnce ? "select-none [-webkit-touch-callout:none] print:hidden " : "") +
+              (hiddenNow ? "blur-2xl" : "")
+            }
+          >
+            {isOnce && (hiddenNow || shielded) ? (
+              <p className="flex items-center gap-2 text-body-md text-white/60"><EyeOff size={18} /> Hidden while you&apos;re away</p>
+            ) : viewer.meta.mime.startsWith("audio/") ? (
               <div className="flex flex-col items-center gap-6 text-white">
                 <span className="az-emoji text-7xl">🎤</span>
                 <audio src={viewer.src} controls autoPlay controlsList="nodownload" className="w-72" />
                 {viewer.consumeId && <p className="text-body-sm text-white/60">Plays once. Gone when you close it.</p>}
               </div>
             ) : viewer.meta.mime.startsWith("video/") ? (
-              <video src={viewer.src} controls autoPlay playsInline controlsList="nodownload" className="max-h-full max-w-full" />
+              <video
+                src={viewer.src}
+                controls
+                autoPlay
+                playsInline
+                controlsList="nodownload noremoteplayback"
+                disablePictureInPicture={isOnce}
+                disableRemotePlayback={isOnce}
+                className="max-h-full max-w-full"
+              />
             ) : (
               /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={viewer.src} alt="" draggable={false} className="max-h-full max-w-full select-none object-contain" />
+              <img src={viewer.src} alt="" draggable={false} className={"max-h-full max-w-full select-none object-contain " + (isOnce ? "pointer-events-none" : "")} />
             )}
+            {isOnce && !(hiddenNow || shielded) && <Watermark name={me.displayName} />}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Faint repeating name + date over a view-once photo or video, so any capture shows who opened it. */
+function Watermark({ name }: { name: string }) {
+  const label = `${name} · ${new Date().toLocaleDateString()}`;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute -inset-1/2 flex -rotate-[24deg] flex-col justify-center gap-16">
+        {Array.from({ length: 14 }, (_, row) => (
+          <p key={row} className={"whitespace-nowrap text-body-md font-semibold text-white/[0.13] " + (row % 2 ? "pl-24" : "")}>
+            {Array.from({ length: 8 }, () => label).join("      ")}
+          </p>
+        ))}
+      </div>
     </div>
   );
 }
