@@ -28,30 +28,50 @@ export function ServiceWorker() {
     // the app forward on its old screen, so follow it from here too.
     const go = (url: string) => {
       const next = new URL(url, location.origin);
-      if (next.pathname + next.search !== location.pathname + location.search) location.assign(next.href);
+      if (next.pathname + next.search === location.pathname + location.search) return;
+      void fetch("/api/v1/client-log", { method: "POST", body: JSON.stringify({ page: "following tap", from: location.pathname, to: next.pathname }), keepalive: true }).catch(() => {});
+      location.assign(next.href);
     };
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type === "open" && typeof e.data.url === "string") go(e.data.url);
     };
-    const checkPending = async () => {
-      if (document.visibilityState !== "visible" || !("caches" in window)) return;
+    const takePending = async (): Promise<boolean> => {
+      if (!("caches" in window)) return false;
       try {
         const hit = await caches.match("/__pending-open");
-        if (!hit) return;
+        if (!hit) return false;
         const { url, at } = (await hit.json()) as { url: string; at: number };
         const keys = await caches.keys();
         await Promise.all(keys.filter((k) => k.startsWith("pending-")).map((k) => caches.delete(k)));
-        if (Date.now() - at < 60_000) go(url);
+        if (Date.now() - at < 60_000) { go(url); return true; }
       } catch {
         // Nothing waiting.
       }
+      return false;
+    };
+    // iOS can open the app before the worker has handled the tap, so keep
+    // looking for a few seconds each time the app opens or comes forward.
+    let polling = 0;
+    const watch = () => {
+      if (document.visibilityState !== "visible") return;
+      window.clearInterval(polling);
+      const until = Date.now() + 8000;
+      void takePending();
+      polling = window.setInterval(() => {
+        if (Date.now() > until) return window.clearInterval(polling);
+        void takePending().then((done) => done && window.clearInterval(polling));
+      }, 400);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
-    document.addEventListener("visibilitychange", checkPending);
-    void checkPending();
+    navigator.serviceWorker.startMessages?.();
+    document.addEventListener("visibilitychange", watch);
+    window.addEventListener("pageshow", watch);
+    watch();
     const cleanup = () => {
+      window.clearInterval(polling);
       navigator.serviceWorker.removeEventListener("message", onMessage);
-      document.removeEventListener("visibilitychange", checkPending);
+      document.removeEventListener("visibilitychange", watch);
+      window.removeEventListener("pageshow", watch);
     };
 
     if (document.readyState === "complete") { register(); return cleanup; }

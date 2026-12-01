@@ -10,10 +10,23 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v8";
+const VERSION = "az-v9";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const PENDING_OPEN = "/__pending-open";
+// iPhones and Safari on Mac show no buttons on web notifications.
+const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && !/Chrome|Firefox|Edg/.test(navigator.userAgent));
+
+/** Diagnostics for notification taps; see /api/v1/client-log. */
+function report(what) {
+  return fetch("/api/v1/client-log", {
+    method: "POST",
+    credentials: "include",
+    body: JSON.stringify(Object.assign({ sw: VERSION, ua: navigator.userAgent.slice(0, 160) }, what)),
+  }).catch(() => {});
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -124,7 +137,7 @@ self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};
   // iPhones show no buttons on web notifications, so a plain tap on a chat
   // message opens the small reply screen (with the voice note player) instead.
-  const noButtons = typeof Notification === "undefined" || !(Notification.maxActions > 0);
+  const noButtons = APPLE || typeof Notification === "undefined" || !(Notification.maxActions > 0);
   const target = data.messageId && !event.action && noButtons
     ? "/quick/" + data.messageId + (data.voice ? "?play=1" : "?reply=1")
     : data.url || "/home";
@@ -196,17 +209,36 @@ self.addEventListener("notificationclick", (event) => {
         await cache.put(PENDING_OPEN, new Response(JSON.stringify({ url, at: Date.now() })));
       } catch (e) { /* best effort */ }
     }
+    const log = { tap: event.action || "body", target, noButtons, maxActions: typeof Notification === "undefined" ? "none" : Notification.maxActions, steps: [] };
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    log.windows = wins.map((c) => { try { return new URL(c.url).pathname; } catch (e) { return "?"; } });
+    let handled = false;
     for (const c of wins) {
       if ("focus" in c) {
-        try { await c.focus(); } catch (e) { /* iOS may refuse; carry on */ }
+        try { await c.focus(); log.steps.push("focus ok"); } catch (e) { log.steps.push("focus failed"); }
         if (!data.callId) {
-          try { c.postMessage({ type: "open", url }); } catch (e) {}
-          if ("navigate" in c) { try { await c.navigate(url); } catch (e) {} }
+          try { c.postMessage({ type: "open", url }); log.steps.push("posted"); } catch (e) { log.steps.push("post failed"); }
+          if ("navigate" in c) {
+            try { const r = await c.navigate(url); log.steps.push(r ? "navigate ok" : "navigate null"); } catch (e) { log.steps.push("navigate failed: " + e); }
+          } else log.steps.push("no navigate");
         }
-        return;
+        handled = true;
+        break;
       }
     }
-    if (self.clients.openWindow) { try { await self.clients.openWindow(url); } catch (e) {} }
+    if (!handled && self.clients.openWindow) {
+      try { const w = await self.clients.openWindow(url); log.steps.push(w ? "openWindow ok" : "openWindow null"); } catch (e) { log.steps.push("openWindow failed: " + e); }
+    }
+    if (!data.callId) {
+      // iOS may relaunch the app on its start page a moment later; keep
+      // telling whatever window appears where to go.
+      for (const ms of [700, 1500, 3000]) {
+        await wait(ms);
+        const now = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        now.forEach((c) => { try { c.postMessage({ type: "open", url }); } catch (e) {} });
+      }
+      log.later = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).map((c) => { try { return new URL(c.url).pathname; } catch (e) { return "?"; } });
+    }
+    await report(log);
   })());
 });
