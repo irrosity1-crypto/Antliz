@@ -10,7 +10,7 @@
  * so nothing private (and nothing from the vault) is ever written to disk here.
  */
 
-const VERSION = "az-v6";
+const VERSION = "az-v7";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
 const SHELL_URLS = ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon.svg"];
@@ -99,7 +99,7 @@ self.addEventListener("push", (event) => {
       requireInteraction: Boolean(p.requireInteraction),
       vibrate: p.vibrate || [80, 40, 80],
       timestamp: Date.now(),
-      data: { url, callId: p.callId || null, messageId: isChat ? p.messageId : null },
+      data: { url, callId: p.callId || null, messageId: isChat ? p.messageId : null, voice: Boolean(p.voice) },
       actions: isCall
         ? [{ action: "answer", title: "Answer" }, { action: "decline", title: "Decline" }]
         : isChat
@@ -121,7 +121,12 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};
-  const target = data.url || "/home";
+  // iPhones show no buttons on web notifications, so a plain tap on a chat
+  // message opens the small reply screen (with the voice note player) instead.
+  const noButtons = typeof Notification === "undefined" || !(Notification.maxActions > 0);
+  const target = data.messageId && !event.action && noButtons
+    ? "/quick/" + data.messageId + (data.voice ? "?play=1" : "?reply=1")
+    : data.url || "/home";
   event.notification.close();
 
   // Decline straight from the notification, without opening the app.
