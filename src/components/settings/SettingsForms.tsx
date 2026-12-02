@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { ApiError, api } from "@/lib/api";
 import { disablePush, enablePush, pushEnabledHere, pushSupported } from "@/lib/push";
+import { forgetOfflineCopies } from "@/lib/offline";
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -109,7 +110,7 @@ export function NotificationsCard() {
 
 export function SignOut() {
   return (
-    <Button variant="ghost" onClick={async () => { await api("/auth/logout", { method: "POST" }).catch(() => {}); window.location.href = "/signin"; }}>
+    <Button variant="ghost" onClick={async () => { await api("/auth/logout", { method: "POST" }).catch(() => {}); forgetOfflineCopies(); window.location.href = "/signin"; }}>
       <LogOut size={18} /> Sign out
     </Button>
   );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { mediaLabel } from "@/lib/chat-source";
+import { loadChatCopy, saveChatCopy } from "@/lib/offline";
 import type { ChatMessage, ChatPage, MediaRef, PartnerState } from "@/lib/types";
 
 export type Pending = {
@@ -30,6 +31,18 @@ export function useChat(myId: string) {
   const [offline, setOffline] = useState(false);
   const cursor = useRef<string | null>(null);
   const readSent = useRef(0);
+
+  // Show the last messages straight away, even with no data, like WhatsApp.
+  useEffect(() => {
+    const copy = loadChatCopy<ChatMessage>();
+    if (copy.length) {
+      setMessages((prev) => (prev.length ? prev : copy));
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!loading) saveChatCopy(messages);
+  }, [messages, loading]);
 
   const merge = useCallback((incoming: ChatMessage[]) => {
     if (!incoming.length) return;

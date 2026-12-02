@@ -2,17 +2,21 @@
  *
  *   1. receive a push and show it, even with the app closed
  *   2. open the right screen when the notification is tapped
- *   3. keep the app openable from the home screen when offline
+ *   3. keep the app openable from the home screen when offline, and every tab
+ *      switchable without data: the last copy of each tab's page is kept and
+ *      shown when the network is gone, the way WhatsApp still opens offline
  *   4. reply to, heart, or play a chat message straight from the notification
  *      (chat only: vault notifications never carry anything to act on)
  *
- * It never caches anything from /api/ and never caches signed storage URLs,
- * so nothing private (and nothing from the vault) is ever written to disk here.
+ * It never caches anything from /api/ and never caches signed storage URLs.
+ * Pages are kept, but the vault's page is only its locked gate (everything in
+ * it is decrypted in memory from /api/), so nothing from the vault is stored.
  */
 
-const VERSION = "az-v9";
+const VERSION = "az-v10";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
+const PAGES = "pages-" + VERSION;
 const PENDING_OPEN = "/__pending-open";
 // iPhones and Safari on Mac show no buttons on web notifications.
 const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && !/Chrome|Firefox|Edg/.test(navigator.userAgent));
@@ -51,6 +55,53 @@ const OFFLINE_HTML =
   '<div><div style="font-size:48px">💗</div><h1>You’re offline</h1><p>Antliz will be right here when your connection comes back.</p>' +
   '<button onclick="location.reload()" style="background:#ae311c;color:#fff;border:0;border-radius:999px;padding:12px 24px;font-size:16px">Try again</button></div>';
 
+// Every place in the bottom bar and the "More" sheet.
+const TAB_PATHS = ["/home", "/chat", "/gallery", "/plans", "/games", "/memories", "/letters", "/bucket", "/vault", "/settings"];
+const keepable = (pathname) => TAB_PATHS.some((t) => pathname === t || pathname.startsWith(t + "/"));
+const pageKey = (pathname) => new Request(self.location.origin + pathname);
+
+/** Store a freshly loaded page, plus the scripts and styles it needs to run. */
+async function keepPage(pathname, res) {
+  if (!res.ok || res.redirected || !(res.headers.get("Content-Type") || "").includes("text/html")) return;
+  const html = await res.clone().text();
+  await (await caches.open(PAGES)).put(pageKey(pathname), res);
+  const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])];
+  const stat = await caches.open(STATIC);
+  await Promise.all(assets.map(async (a) => {
+    if (await stat.match(a)) return;
+    const r = await fetch(a).catch(() => null);
+    if (r && r.ok) await stat.put(a, r);
+  }));
+}
+
+const warmedAt = new Map();
+/** Quietly refresh the kept copy of a tab, at most once per `everyMs`. */
+async function warm(pathname, everyMs) {
+  if (!keepable(pathname) || Date.now() - (warmedAt.get(pathname) || 0) < everyMs) return;
+  warmedAt.set(pathname, Date.now());
+  const res = await fetch(pathname, { credentials: "include", headers: { Accept: "text/html" } }).catch(() => null);
+  if (res) await keepPage(pathname, res).catch(() => {});
+}
+
+async function offlinePage(pathname) {
+  const hit = keepable(pathname) && (await caches.match(pageKey(pathname), { cacheName: PAGES }));
+  return hit || new Response(OFFLINE_HTML, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+self.addEventListener("message", (event) => {
+  const d = event.data || {};
+  if (d.type === "warm" && typeof d.path === "string") {
+    // The screen you're on now, then (rarely) every other tab, one at a time.
+    event.waitUntil((async () => {
+      await warm(d.path, 60_000);
+      if (d.all) for (const t of TAB_PATHS) await warm(t, 30 * 60_000);
+    })());
+  } else if (d.type === "forget-pages") {
+    warmedAt.clear();
+    event.waitUntil(caches.delete(PAGES));
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -59,9 +110,15 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req).catch(() => new Response(OFFLINE_HTML, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } })),
-    );
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        if (keepable(url.pathname)) event.waitUntil(keepPage(url.pathname, res.clone()).catch(() => {}));
+        return res;
+      } catch (e) {
+        return offlinePage(url.pathname);
+      }
+    })());
     return;
   }
 

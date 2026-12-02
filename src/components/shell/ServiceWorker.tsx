@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 
 /**
  * Registers the service worker: what makes Antliz installable, and what receives
@@ -15,6 +16,21 @@ import { useEffect } from "react";
  * genuinely throws, so with a dev server running it never serves stale HTML.
  */
 export function ServiceWorker() {
+  const pathname = usePathname();
+  const warmedAll = useRef(false);
+
+  // Keep a copy of the screen you're on (and, once per app open, every other
+  // tab) so the tabs still switch when there's no data.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !navigator.onLine) return;
+    const all = !warmedAll.current;
+    warmedAll.current = true;
+    const t = window.setTimeout(() => {
+      void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "warm", path: pathname, all })).catch(() => {});
+    }, all ? 4000 : 800);
+    return () => window.clearTimeout(t);
+  }, [pathname]);
+
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
 
