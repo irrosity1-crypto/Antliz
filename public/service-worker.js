@@ -84,7 +84,9 @@ async function warm(pathname, everyMs) {
 }
 
 async function offlinePage(pathname) {
-  const hit = keepable(pathname) && (await caches.match(pageKey(pathname), { cacheName: PAGES }));
+  // Opening the app itself ("/") lands on the home screen, as it does online.
+  const path = pathname === "/" ? "/home" : pathname;
+  const hit = keepable(path) && (await caches.match(pageKey(path), { cacheName: PAGES }));
   return hit || new Response(OFFLINE_HTML, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
