@@ -8,6 +8,7 @@ import { Bubble } from "@/components/chat/Bubble";
 import { ChatHeader, DayChip, TypingBubble } from "@/components/chat/ChatHeader";
 import { Composer } from "@/components/chat/Composer";
 import { dayLabel, grouped, presence, sameDay } from "@/components/chat/time";
+import { mediaLabel } from "@/lib/chat-source";
 import { Sheet } from "@/components/ui/Sheet";
 import { openSealed, VaultMediaTile } from "@/components/vault/VaultMedia";
 import { useVault, type Plain } from "@/hooks/useVault";
@@ -26,6 +27,9 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
   const vault = useVault(cryptoKey, me.id, onLock);
   const scroller = useRef<HTMLDivElement>(null);
   const [acting, setActing] = useState<Plain | null>(null);
+  const [replyTo, setReplyTo] = useState<Plain | null>(null);
+  // File types of media that's being quoted in a reply, decrypted from the small sealed metadata only.
+  const [mimes, setMimes] = useState<Record<string, string>>({});
   const [viewer, setViewer] = useState<{ src: string; meta: FileMeta; consumeId?: string } | null>(null);
   const [menu, setMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -78,6 +82,30 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
     };
   }, [isOnce]);
 
+  const byId = useMemo(() => new Map(vault.messages.map((m) => [m.id, m])), [vault.messages]);
+
+  useEffect(() => {
+    const quoted = vault.messages.flatMap((m) => (m.replyToId ? [byId.get(m.replyToId)] : []));
+    if (replyTo) quoted.push(replyTo);
+    for (const q of quoted) {
+      const ref = q?.media[0];
+      if (!ref || mimes[ref.id]) continue;
+      void decryptMeta(cryptoKey, ref.metaCipher, ref.metaIv)
+        .then((meta) => setMimes((all) => ({ ...all, [ref.id]: meta.mime })))
+        .catch(() => {});
+    }
+  }, [vault.messages, byId, replyTo, cryptoKey, mimes]);
+
+  function excerpt(m: Plain | undefined): string {
+    if (!m || m.deleted || m.hidden) return "Deleted message";
+    if (m.viewOnce) return "⏱ View once";
+    if (m.text) return m.text;
+    const mime = m.media[0] && mimes[m.media[0].id];
+    return mime ? mediaLabel(m.media.map(() => mime)) : "📎 Media";
+  }
+
+  const who = (id: string) => (id === me.id ? "You" : partnerName);
+
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -111,18 +139,30 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
   const actions = useMemo<Action[]>(() => {
     const m = acting;
     if (!m) return [];
-    const list: Action[] = [];
+    if (m.deleted) return [{ label: "Delete for me", icon: "delete", danger: true, run: () => void vault.hide(m.id).catch(() => flash("Couldn't delete it.")) }];
+    const list: Action[] = [{ label: "Reply", icon: "reply", run: () => setReplyTo(m) }];
     if (m.text) {
       const text = m.text;
       list.push({ label: "Copy", icon: "copy", run: () => { void navigator.clipboard?.writeText(text); flash("Copied"); } });
     }
+    list.push({
+      label: "Delete for me",
+      icon: "delete",
+      danger: true,
+      run: () => { if (replyTo?.id === m.id) setReplyTo(null); void vault.hide(m.id).catch(() => flash("Couldn't delete it.")); },
+    });
     if (m.authorId === me.id) {
-      list.push({ label: "Destroy for both of us", icon: "delete", danger: true, run: () => void vault.unsend(m.id) });
+      list.push({
+        label: "Delete for both of us",
+        icon: "delete",
+        danger: true,
+        run: () => { if (replyTo?.id === m.id) setReplyTo(null); void vault.unsend(m.id).catch(() => flash("Couldn't delete it.")); },
+      });
     }
     return list;
-  }, [acting, me.id, vault]);
+  }, [acting, me.id, vault, replyTo]);
 
-  const rows = vault.messages;
+  const rows = useMemo(() => vault.messages.filter((m) => !m.hidden), [vault.messages]);
 
   return (
     <div className="ll-night fixed inset-0 z-[55] flex flex-col bg-[var(--ll-bg)] text-white">
@@ -153,7 +193,7 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
                 <Fragment key={m.id}>
                   {newDay && <DayChip dark label={dayLabel(m.createdAt)} />}
                   <div className={"mt-2.5 flex " + (mine ? "justify-end" : "justify-start")}>
-                    <span className="rounded-[1.15rem] bg-white/5 px-3 py-2 text-body-sm italic text-white/50">🔥 Destroyed</span>
+                    <button type="button" onClick={() => setActing(m)} onContextMenu={(e) => { e.preventDefault(); setActing(m); }} className="rounded-[1.15rem] bg-white/5 px-3 py-2 text-body-sm italic text-white/50">🔥 Destroyed</button>
                   </div>
                 </Fragment>
               );
@@ -168,6 +208,8 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
                   body={m.viewOnce ? null : m.text}
                   createdAt={m.createdAt}
                   tick={mine ? (m.seq <= vault.partner.readSeq ? "read" : "sent") : undefined}
+                  replyTo={m.replyToId ? { authorName: who(byId.get(m.replyToId)?.authorId ?? ""), excerpt: excerpt(byId.get(m.replyToId)), mine: byId.get(m.replyToId)?.authorId === me.id } : null}
+                  onReply={() => setReplyTo(m)}
                   onActions={() => setActing(m)}
                 >
                   {m.viewOnce ? (
@@ -206,18 +248,25 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
           placeholder="Private message"
           accept="image/*,video/*"
           onTyping={vault.typing}
-          onSend={(text) => void vault.sendText(text).catch(() => flash("Not sent. Try again."))}
+          banner={replyTo ? { title: `Replying to ${who(replyTo.authorId)}`, text: excerpt(replyTo), onCancel: () => setReplyTo(null) } : null}
+          onSend={(text) => {
+            void vault.sendText(text, replyTo?.id).catch(() => flash("Not sent. Try again."));
+            setReplyTo(null);
+          }}
           offerViewOnce
           onFiles={(files, viewOnce) => {
             // A view-once message opens a single item, so each one goes on its own.
             const batches = viewOnce ? files.map((f) => [f]) : [files];
+            const reply = replyTo?.id;
+            setReplyTo(null);
             void (async () => {
-              for (const batch of batches) await vault.sendFiles(batch, viewOnce);
+              for (const batch of batches) await vault.sendFiles(batch, viewOnce, reply);
             })().catch((e) => flash(e instanceof Error ? e.message : "Upload failed."));
           }}
           onVoice={(blob, viewOnce) => {
             const file = new File([blob], "voice", { type: blob.type });
-            void vault.sendFiles([file], viewOnce).catch(() => flash("Voice note failed."));
+            void vault.sendFiles([file], viewOnce, replyTo?.id).catch(() => flash("Voice note failed."));
+            setReplyTo(null);
           }}
         />
       </div>

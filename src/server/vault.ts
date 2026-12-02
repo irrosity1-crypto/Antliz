@@ -76,8 +76,9 @@ export const vaultInclude = {
 
 type Row = Prisma.VaultMessageGetPayload<{ include: typeof vaultInclude }>;
 
-export function toVaultDto(row: Row): VaultMessage {
-  const gone = row.deletedAt !== null || row.consumedAt !== null;
+export function toVaultDto(row: Row, viewerId: string): VaultMessage {
+  const hidden = row.hiddenFor.includes(viewerId);
+  const gone = hidden || row.deletedAt !== null || row.consumedAt !== null;
   return {
     id: row.id,
     seq: row.seq,
@@ -91,5 +92,7 @@ export function toVaultDto(row: Row): VaultMessage {
       : row.media.map((m) => ({ id: m.id, iv: m.iv, metaCipher: m.metaCipher, metaIv: m.metaIv, sizeBytes: m.sizeBytes })),
     createdAt: row.createdAt.toISOString(),
     deleted: row.deletedAt !== null,
+    hidden,
+    replyToId: row.replyToId,
   };
 }

@@ -60,16 +60,16 @@ export function useVault(key: CryptoKey, myId: string, onLocked: () => void) {
     };
   }, [ingest]);
 
-  const sendText = useCallback(async (text: string) => {
+  const sendText = useCallback(async (text: string, replyToId?: string) => {
     const sealed = await encryptText(key, text);
     const res = await api<{ message: VaultMessage }>("/vault/messages", {
       method: "POST",
-      json: { ...sealed, clientKey: `${myId}-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+      json: { ...sealed, replyToId, clientKey: `${myId}-${Date.now()}-${Math.random().toString(36).slice(2)}` },
     });
     await ingest([res.message]);
   }, [key, myId, ingest]);
 
-  const sendFiles = useCallback(async (files: File[], viewOnce: boolean, caption?: string) => {
+  const sendFiles = useCallback(async (files: File[], viewOnce: boolean, replyToId?: string) => {
     const ids: string[] = [];
     try {
       for (const [i, file] of files.entries()) {
@@ -83,10 +83,9 @@ export function useVault(key: CryptoKey, myId: string, onLocked: () => void) {
         await api(`/vault/media/${ticket.mediaId}/complete`, { method: "POST" });
         ids.push(ticket.mediaId);
       }
-      const sealedCaption = caption ? await encryptText(key, caption) : {};
       const res = await api<{ message: VaultMessage }>("/vault/messages", {
         method: "POST",
-        json: { ...sealedCaption, mediaIds: ids, viewOnce, clientKey: `${myId}-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+        json: { mediaIds: ids, viewOnce, replyToId, clientKey: `${myId}-${Date.now()}-${Math.random().toString(36).slice(2)}` },
       });
       await ingest([res.message]);
     } finally {
@@ -97,6 +96,11 @@ export function useVault(key: CryptoKey, myId: string, onLocked: () => void) {
   const unsend = useCallback(async (id: string) => {
     await api(`/vault/messages/${id}`, { method: "DELETE" });
     setMessages((list) => list.map((m) => (m.id === id ? { ...m, deleted: true, text: null, media: [] } : m)));
+  }, []);
+
+  const hide = useCallback(async (id: string) => {
+    await api(`/vault/messages/${id}/hide`, { method: "POST" });
+    setMessages((list) => list.map((m) => (m.id === id ? { ...m, hidden: true, text: null, media: [] } : m)));
   }, []);
 
   const consume = useCallback(async (id: string) => {
@@ -111,5 +115,5 @@ export function useVault(key: CryptoKey, myId: string, onLocked: () => void) {
     void api("/chat/typing?vault=1", { method: "POST" }).catch(() => {});
   }, []);
 
-  return { messages, partner, loading, busy, sendText, sendFiles, unsend, consume, typing };
+  return { messages, partner, loading, busy, sendText, sendFiles, unsend, hide, consume, typing };
 }

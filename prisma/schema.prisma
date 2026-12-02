@@ -9,7 +9,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL")
   // Neon: queries use the pooled URL; migrations need a direct connection.
   directUrl = env("DATABASE_URL_UNPOOLED")
@@ -282,6 +282,10 @@ model VaultMessage {
   createdAt  DateTime     @default(now())
   deletedAt  DateTime?
   updatedAt  DateTime     @updatedAt
+  /// The vault message this one answers. Only the link; the quote is drawn client-side from the decrypted original.
+  replyToId  String?
+  /// Users who chose "Delete for me".
+  hiddenFor  String[]     @default([])
   media      VaultMedia[]
 
   @@index([updatedAt])
@@ -311,7 +315,7 @@ model Call {
   id         String    @id @default(cuid())
   callerId   String
   calleeId   String
-  kind       String    // "audio" | "video"
+  kind       String // "audio" | "video"
   status     String    @default("ringing") // ringing | active | ended | declined | missed
   offer      String?
   answer     String?
@@ -334,7 +338,7 @@ model DailyPick {
 // ─── Games ────────────────────────────────────────────────────────────────────
 model Game {
   id          String   @id @default(cuid())
-  kind        String   // "knowme" | "tictactoe"
+  kind        String // "knowme" | "tictactoe"
   createdById String
   state       Json
   status      String   @default("open") // open | done
@@ -343,7 +347,6 @@ model Game {
 
   @@index([kind, status])
 }
-
 
 /// Per-person progress through a levelled game: the highest unlocked level and
 /// the best star rating earned on each level ({"1": 3, "2": 1, ...}).

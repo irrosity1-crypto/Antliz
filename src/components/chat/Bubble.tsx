@@ -37,12 +37,16 @@ const SWIPE_REPLY_PX = 64;
 export function Bubble(p: Props) {
   const press = useRef<number | undefined>(undefined);
   const start = useRef<{ x: number; y: number } | null>(null);
+  // A long-press or swipe shouldn't also count as a tap on a photo inside.
+  const swallowClick = useRef(false);
   const [dx, setDx] = useState(0);
   const jumbo = p.body && !p.children && !p.replyTo ? isJumboEmoji(p.body) : false;
 
   function down(e: React.PointerEvent) {
     start.current = { x: e.clientX, y: e.clientY };
+    swallowClick.current = false;
     press.current = window.setTimeout(() => {
+      swallowClick.current = true;
       haptics.softThud();
       p.onActions?.();
       start.current = null;
@@ -53,6 +57,7 @@ export function Bubble(p: Props) {
     const x = e.clientX - start.current.x;
     const y = e.clientY - start.current.y;
     if (Math.abs(x) > 8 || Math.abs(y) > 8) window.clearTimeout(press.current);
+    if (Math.abs(x) > 12) swallowClick.current = true;
     if (p.onReply && x > 0 && Math.abs(y) < 30) setDx(Math.min(x, SWIPE_REPLY_PX + 16));
   }
   function up() {
@@ -88,6 +93,7 @@ export function Bubble(p: Props) {
           onPointerUp={up}
           onPointerCancel={up}
           onPointerLeave={() => window.clearTimeout(press.current)}
+          onClickCapture={(e) => { if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); swallowClick.current = false; } }}
           onContextMenu={(e) => { e.preventDefault(); p.onActions?.(); }}
           onKeyDown={(e) => e.key === "Enter" && p.onActions?.()}
           className={

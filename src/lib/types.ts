@@ -62,6 +62,9 @@ export type VaultMessage = {
   media: VaultMediaRef[];
   createdAt: string;
   deleted: boolean;
+  /** You chose "Delete for me" on it. */
+  hidden: boolean;
+  replyToId: string | null;
 };
 
 export type VaultPage = {

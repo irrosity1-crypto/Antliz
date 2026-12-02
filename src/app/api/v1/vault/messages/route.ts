@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const rows = since && !Number.isNaN(Date.parse(since))
     ? await db.vaultMessage.findMany({ where: { updatedAt: { gt: new Date(since) } }, include: vaultInclude, orderBy: { seq: "asc" }, take: 500 })
     : (await db.vaultMessage.findMany({ include: vaultInclude, orderBy: { seq: "desc" }, take: 200 })).reverse();
-  return Response.json({ messages: rows.map(toVaultDto), cursor, partner: await partnerState(auth.user, true) });
+  return Response.json({ messages: rows.map((r) => toVaultDto(r, auth.user.id)), cursor, partner: await partnerState(auth.user, true) });
 }
 
 const b64 = z.string().regex(/^[A-Za-z0-9+/=_-]+$/);
@@ -25,6 +25,7 @@ const Body = z.object({
   iv: b64.max(40).optional(),
   mediaIds: z.array(z.string().max(40)).max(10).default([]),
   viewOnce: z.boolean().default(false),
+  replyToId: z.string().max(40).optional(),
   clientKey: z.string().min(8).max(80),
 });
 
@@ -36,23 +37,25 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const parsed = Body.safeParse(await jsonBody(req));
   if (!parsed.success) return problem.validation(parsed.error);
-  const { cipher, iv, mediaIds, viewOnce, clientKey } = parsed.data;
+  const { cipher, iv, mediaIds, viewOnce, replyToId, clientKey } = parsed.data;
   if (!cipher && mediaIds.length === 0) return problem.badRequest("Nothing to send.");
   if (Boolean(cipher) !== Boolean(iv)) return problem.badRequest("Malformed message.");
 
   const existing = await db.vaultMessage.findUnique({ where: { clientKey }, include: vaultInclude });
-  if (existing) return Response.json({ message: toVaultDto(existing) });
+  if (existing) return Response.json({ message: toVaultDto(existing, me.id) });
 
   const media = await db.vaultMedia.findMany({
     where: { id: { in: mediaIds }, ownerId: me.id, status: "READY", messageId: null, deletedAt: null },
     select: { id: true },
   });
+  const replyTo = replyToId ? await db.vaultMessage.findUnique({ where: { id: replyToId }, select: { id: true } }) : null;
   const row = await db.vaultMessage.create({
     data: {
       authorId: me.id,
       cipher,
       iv,
       viewOnce: viewOnce && media.length > 0,
+      replyToId: replyTo?.id,
       clientKey,
       media: { connect: media.map((m) => ({ id: m.id })) },
     },
@@ -69,5 +72,5 @@ export async function POST(req: Request) {
     tag: "vault",
     urgent: true,
   });
-  return Response.json({ message: toVaultDto(row) }, { status: 201 });
+  return Response.json({ message: toVaultDto(row, me.id) }, { status: 201 });
 }
