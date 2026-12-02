@@ -4,14 +4,18 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Camera, Mic, Paperclip, SendHorizontal, Smile, Trash2, X, Keyboard } from "lucide-react";
 import { CameraSheet } from "@/components/chat/CameraSheet";
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
+import { MediaPreview, ViewOnceToggle } from "@/components/chat/MediaPreview";
 import { useRecorder } from "@/hooks/useRecorder";
 import { suspendAutoLock } from "@/lib/lock-suspend";
 import { haptics } from "@/motion/haptics";
 
 type Props = {
   onSend: (text: string) => void;
-  onFiles?: (files: File[]) => void;
-  onVoice?: (blob: Blob) => void;
+  /** viewOnce is only ever true where offerViewOnce is set. */
+  onFiles?: (files: File[], viewOnce: boolean) => void;
+  onVoice?: (blob: Blob, viewOnce: boolean) => void;
+  /** Offer the "1" (view once) next to Send on photos, videos and voice notes. */
+  offerViewOnce?: boolean;
   onTyping?: () => void;
   /** Reply or edit banner above the field. */
   banner?: { title: string; text: string; image?: string; onCancel: () => void } | null;
@@ -27,6 +31,8 @@ export function Composer(p: Props) {
   const [text, setText] = useState("");
   const [emoji, setEmoji] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [picked, setPicked] = useState<File[] | null>(null);
+  const [voiceOnce, setVoiceOnce] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const rec = useRecorder();
@@ -92,7 +98,8 @@ export function Composer(p: Props) {
             <span className="flex-1 text-body-md tabular-nums">
               {Math.floor(rec.seconds / 60)}:{String(rec.seconds % 60).padStart(2, "0")} recording
             </span>
-            <button type="button" aria-label="Discard" onClick={() => void rec.stop(false)} className="text-error"><Trash2 size={20} /></button>
+            {p.offerViewOnce && <ViewOnceToggle on={voiceOnce} onChange={setVoiceOnce} size={22} />}
+            <button type="button" aria-label="Discard" onClick={() => { setVoiceOnce(false); void rec.stop(false); }} className="text-error"><Trash2 size={20} /></button>
           </div>
         ) : (
           <div className={`flex min-h-12 flex-1 items-end rounded-[1.5rem] shadow-sm ${surface}`}>
@@ -126,7 +133,7 @@ export function Composer(p: Props) {
                   onChange={(e) => {
                     suspendAutoLock(0);
                     const list = [...(e.target.files ?? [])];
-                    if (list.length) p.onFiles!(list);
+                    if (list.length) setPicked(list);
                     e.target.value = "";
                   }}
                 />
@@ -145,7 +152,7 @@ export function Composer(p: Props) {
             <SendHorizontal size={20} />
           </button>
         ) : rec.recording ? (
-          <button type="button" aria-label="Send voice note" onClick={async () => { const b = await rec.stop(true); if (b) p.onVoice!(b); }} className="grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-accent to-accent-bright text-on-accent shadow-md">
+          <button type="button" aria-label="Send voice note" onClick={async () => { const once = voiceOnce; setVoiceOnce(false); const b = await rec.stop(true); if (b) p.onVoice!(b, once); }} className="grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-accent to-accent-bright text-on-accent shadow-md">
             <SendHorizontal size={20} />
           </button>
         ) : (
@@ -156,7 +163,15 @@ export function Composer(p: Props) {
       </div>
       {rec.error && <p className="px-3 text-body-sm text-error">{rec.error}</p>}
       {emoji && <EmojiPicker onPick={insert} dark={p.dark} />}
-      {camera && p.onFiles && <CameraSheet onClose={() => setCamera(false)} onCapture={(f) => p.onFiles!([f])} />}
+      {camera && p.onFiles && <CameraSheet offerViewOnce={p.offerViewOnce} onClose={() => setCamera(false)} onCapture={(f, once) => p.onFiles!([f], once)} />}
+      {picked && p.onFiles && (
+        <MediaPreview
+          files={picked}
+          offerViewOnce={p.offerViewOnce}
+          onCancel={() => setPicked(null)}
+          onSend={(once) => { p.onFiles!(picked, once); setPicked(null); }}
+        />
+      )}
     </div>
   );
 }

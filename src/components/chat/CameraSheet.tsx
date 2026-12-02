@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw, RotateCcw, SendHorizontal, X } from "lucide-react";
+import { RefreshCw, RotateCcw, X } from "lucide-react";
+import { MediaPreview } from "@/components/chat/MediaPreview";
 import { haptics } from "@/motion/haptics";
 
 const HOLD_MS = 300;
@@ -10,9 +11,10 @@ const MAX_VIDEO_S = 60;
 /**
  * The in-app camera, like WhatsApp's: tap for a photo, hold for a video. It
  * films straight into the page, so nothing it takes ever lands in the phone's
- * own gallery; the only copy is the one you send.
+ * own gallery; the only copy is the one you send. What you took plays back
+ * before it goes, and where view once is offered you choose it right there.
  */
-export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCapture: (file: File) => void }) {
+export function CameraSheet({ onClose, onCapture, offerViewOnce }: { onClose: () => void; onCapture: (file: File, viewOnce: boolean) => void; offerViewOnce?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -22,7 +24,7 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
   const [facing, setFacing] = useState<"user" | "environment">("environment");
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const [taken, setTaken] = useState<{ file: File; url: string } | null>(null);
+  const [taken, setTaken] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const stopStream = useCallback(() => {
@@ -59,8 +61,6 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
     if (recorder.current?.state === "recording") recorder.current.stop();
   }, []);
 
-  useEffect(() => () => { if (taken) URL.revokeObjectURL(taken.url); }, [taken]);
-
   useEffect(() => {
     if (recording && seconds >= MAX_VIDEO_S) stopVideo();
   });
@@ -79,7 +79,7 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
     canvas.toBlob((blob) => {
       if (!blob) return;
       const file = new File([blob], `camera-${Date.now()}.jpg`, { type: "image/jpeg" });
-      setTaken({ file, url: URL.createObjectURL(file) });
+      setTaken(file);
     }, "image/jpeg", 0.9);
   }
 
@@ -95,7 +95,7 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
       const blob = new Blob(chunks.current, { type: base });
       if (!blob.size) return;
       const file = new File([blob], `camera-${Date.now()}.${base === "video/mp4" ? "mp4" : "webm"}`, { type: base });
-      setTaken({ file, url: URL.createObjectURL(file) });
+      setTaken(file);
     };
     r.start(250);
     recorder.current = r;
@@ -132,6 +132,22 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
     onClose();
   }
 
+  if (taken) {
+    return (
+      <MediaPreview
+        files={[taken]}
+        offerViewOnce={offerViewOnce}
+        onCancel={close}
+        cancel={
+          <button type="button" onClick={() => setTaken(null)} className="flex items-center gap-2 rounded-full bg-white/15 px-5 py-3 text-label-lg">
+            <RotateCcw size={18} /> Retake
+          </button>
+        }
+        onSend={(viewOnce) => { stopStream(); onCapture(taken, viewOnce); onClose(); }}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
       <div className="flex items-center justify-between p-3 pt-safe">
@@ -146,14 +162,7 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
-        {taken ? (
-          taken.file.type.startsWith("video/") ? (
-            <video src={taken.url} autoPlay loop playsInline controls className="max-h-full max-w-full" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={taken.url} alt="" className="max-h-full max-w-full object-contain" />
-          )
-        ) : error ? (
+        {error ? (
           <p className="max-w-xs px-6 text-center text-body-md">{error}</p>
         ) : (
           <video
@@ -167,48 +176,30 @@ export function CameraSheet({ onClose, onCapture }: { onClose: () => void; onCap
       </div>
 
       <div className="flex items-center justify-around px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5">
-        {taken ? (
-          <>
-            <button type="button" onClick={() => setTaken(null)} className="flex items-center gap-2 rounded-full bg-white/15 px-5 py-3 text-label-lg">
-              <RotateCcw size={18} /> Retake
-            </button>
-            <button
-              type="button"
-              aria-label="Send"
-              onClick={() => { const f = taken.file; stopStream(); onCapture(f); onClose(); }}
-              className="grid size-16 place-items-center rounded-full bg-gradient-to-tr from-accent to-accent-bright text-on-accent shadow-lg"
-            >
-              <SendHorizontal size={24} />
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="size-12" />
-            <button
-              type="button"
-              aria-label="Tap for a photo, hold for a video"
-              disabled={Boolean(error)}
-              onPointerDown={down}
-              onPointerUp={up}
-              onPointerLeave={() => { if (recording) stopVideo(); }}
-              onContextMenu={(e) => e.preventDefault()}
-              className={`grid size-20 touch-none select-none place-items-center rounded-full border-4 border-white transition-transform ${recording ? "scale-110" : "active:scale-95"}`}
-            >
-              <span className={`rounded-full transition-all ${recording ? "size-8 rounded-lg bg-error" : "size-16 bg-white"}`} />
-            </button>
-            <button
-              type="button"
-              aria-label="Switch camera"
-              disabled={recording}
-              onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
-              className="grid size-12 place-items-center rounded-full bg-white/15 disabled:opacity-40"
-            >
-              <RefreshCw size={22} />
-            </button>
-          </>
-        )}
+        <span className="size-12" />
+        <button
+          type="button"
+          aria-label="Tap for a photo, hold for a video"
+          disabled={Boolean(error)}
+          onPointerDown={down}
+          onPointerUp={up}
+          onPointerLeave={() => { if (recording) stopVideo(); }}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`grid size-20 touch-none select-none place-items-center rounded-full border-4 border-white transition-transform ${recording ? "scale-110" : "active:scale-95"}`}
+        >
+          <span className={`rounded-full transition-all ${recording ? "size-8 rounded-lg bg-error" : "size-16 bg-white"}`} />
+        </button>
+        <button
+          type="button"
+          aria-label="Switch camera"
+          disabled={recording}
+          onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
+          className="grid size-12 place-items-center rounded-full bg-white/15 disabled:opacity-40"
+        >
+          <RefreshCw size={22} />
+        </button>
       </div>
-      {!taken && !error && <p className="pb-4 text-center text-body-sm opacity-70">Tap for a photo · hold for a video</p>}
+      {!error && <p className="pb-4 text-center text-body-sm opacity-70">Tap for a photo · hold for a video</p>}
     </div>
   );
 }

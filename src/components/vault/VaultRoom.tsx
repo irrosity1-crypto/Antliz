@@ -25,7 +25,6 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
   const router = useRouter();
   const vault = useVault(cryptoKey, me.id, onLock);
   const scroller = useRef<HTMLDivElement>(null);
-  const [viewOnce, setViewOnce] = useState(false);
   const [acting, setActing] = useState<Plain | null>(null);
   const [viewer, setViewer] = useState<{ src: string; meta: FileMeta; consumeId?: string } | null>(null);
   const [menu, setMenu] = useState(false);
@@ -208,22 +207,18 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
           accept="image/*,video/*"
           onTyping={vault.typing}
           onSend={(text) => void vault.sendText(text).catch(() => flash("Not sent. Try again."))}
-          onFiles={(files) => {
-            void vault.sendFiles(files, viewOnce).then(() => setViewOnce(false)).catch((e) => flash(e instanceof Error ? e.message : "Upload failed."));
+          offerViewOnce
+          onFiles={(files, viewOnce) => {
+            // A view-once message opens a single item, so each one goes on its own.
+            const batches = viewOnce ? files.map((f) => [f]) : [files];
+            void (async () => {
+              for (const batch of batches) await vault.sendFiles(batch, viewOnce);
+            })().catch((e) => flash(e instanceof Error ? e.message : "Upload failed."));
           }}
-          onVoice={(blob) => {
+          onVoice={(blob, viewOnce) => {
             const file = new File([blob], "voice", { type: blob.type });
-            void vault.sendFiles([file], viewOnce).then(() => setViewOnce(false)).catch(() => flash("Voice note failed."));
+            void vault.sendFiles([file], viewOnce).catch(() => flash("Voice note failed."));
           }}
-          extra={
-            <button
-              type="button"
-              onClick={() => setViewOnce(!viewOnce)}
-              className={"flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-label-lg transition-colors " + (viewOnce ? "bg-flame-500 text-white" : "bg-white/10 text-white/70")}
-            >
-              <Timer size={15} /> View once {viewOnce ? "on: the next photo, video or voice note disappears once opened" : "off"}
-            </button>
-          }
         />
       </div>
 
