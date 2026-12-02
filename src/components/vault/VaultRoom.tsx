@@ -273,14 +273,19 @@ export function VaultRoom({ cryptoKey, me, partnerName, partnerAvatarId, onLock 
   );
 }
 
-/** Faint repeating name + date over a view-once photo or video, so any capture shows who opened it. */
+/**
+ * Repeating name + date over a view-once photo or video, so any capture shows
+ * who opened it. A web page can't tell when a phone takes a screenshot, so it
+ * can't appear only then; instead it's faint enough to ignore while watching
+ * but still in the pixels of a screenshot or screen recording.
+ */
 function Watermark({ name }: { name: string }) {
   const label = `${name} · ${new Date().toLocaleDateString()}`;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="absolute -inset-1/2 flex -rotate-[24deg] flex-col justify-center gap-16">
         {Array.from({ length: 14 }, (_, row) => (
-          <p key={row} className={"whitespace-nowrap text-body-md font-semibold text-white/[0.13] " + (row % 2 ? "pl-24" : "")}>
+          <p key={row} className={"whitespace-nowrap text-body-md font-semibold text-white/[0.05] " + (row % 2 ? "pl-24" : "")}>
             {Array.from({ length: 8 }, () => label).join("      ")}
           </p>
         ))}
