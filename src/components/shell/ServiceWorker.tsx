@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { keepTabsOffline } from "@/lib/offline";
 
 /**
  * Registers the service worker: what makes Antliz installable, and what receives
@@ -22,12 +23,9 @@ export function ServiceWorker() {
   // Keep a copy of the screen you're on (and, once per app open, every other
   // tab) so the tabs still switch when there's no data.
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || !navigator.onLine) return;
     const all = !warmedAll.current;
     warmedAll.current = true;
-    const t = window.setTimeout(() => {
-      void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: "warm", path: pathname, all })).catch(() => {});
-    }, all ? 4000 : 800);
+    const t = window.setTimeout(() => void keepTabsOffline(pathname, all), all ? 3000 : 800);
     return () => window.clearTimeout(t);
   }, [pathname]);
 

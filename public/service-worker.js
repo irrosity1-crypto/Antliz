@@ -13,10 +13,11 @@
  * it is decrypted in memory from /api/), so nothing from the vault is stored.
  */
 
-const VERSION = "az-v10";
+const VERSION = "az-v11";
 const SHELL = "shell-" + VERSION;
 const STATIC = "static-" + VERSION;
-const PAGES = "pages-" + VERSION;
+// Not versioned: the app itself saves pages here too (see src/lib/offline.ts).
+const PAGES = "az-pages";
 const PENDING_OPEN = "/__pending-open";
 // iPhones and Safari on Mac show no buttons on web notifications.
 const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && !/Chrome|Firefox|Edg/.test(navigator.userAgent));
@@ -44,7 +45,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => !k.endsWith(VERSION)).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => !k.endsWith(VERSION) && k !== PAGES).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -65,22 +66,15 @@ async function keepPage(pathname, res) {
   if (!res.ok || res.redirected || !(res.headers.get("Content-Type") || "").includes("text/html")) return;
   const html = await res.clone().text();
   await (await caches.open(PAGES)).put(pageKey(pathname), res);
-  const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])];
+  // Scripts appear both as /_next/static/... tags and as static/chunks/... inside the page data.
+  const found = html.match(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[^"'\s\\]+?\.(?:js|css|woff2?)/g) || [];
+  const assets = [...new Set(found.map((a) => (a.startsWith("/") ? a : "/_next/" + a)))];
   const stat = await caches.open(STATIC);
   await Promise.all(assets.map(async (a) => {
     if (await stat.match(a)) return;
     const r = await fetch(a).catch(() => null);
     if (r && r.ok) await stat.put(a, r);
   }));
-}
-
-const warmedAt = new Map();
-/** Quietly refresh the kept copy of a tab, at most once per `everyMs`. */
-async function warm(pathname, everyMs) {
-  if (!keepable(pathname) || Date.now() - (warmedAt.get(pathname) || 0) < everyMs) return;
-  warmedAt.set(pathname, Date.now());
-  const res = await fetch(pathname, { credentials: "include", headers: { Accept: "text/html" } }).catch(() => null);
-  if (res) await keepPage(pathname, res).catch(() => {});
 }
 
 async function offlinePage(pathname) {
@@ -92,16 +86,7 @@ async function offlinePage(pathname) {
 
 self.addEventListener("message", (event) => {
   const d = event.data || {};
-  if (d.type === "warm" && typeof d.path === "string") {
-    // The screen you're on now, then (rarely) every other tab, one at a time.
-    event.waitUntil((async () => {
-      await warm(d.path, 60_000);
-      if (d.all) for (const t of TAB_PATHS) await warm(t, 30 * 60_000);
-    })());
-  } else if (d.type === "forget-pages") {
-    warmedAt.clear();
-    event.waitUntil(caches.delete(PAGES));
-  }
+  if (d.type === "forget-pages") event.waitUntil(caches.delete(PAGES));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -112,15 +97,13 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   if (req.mode === "navigate") {
-    event.respondWith((async () => {
-      try {
-        const res = await fetch(req);
-        if (keepable(url.pathname)) event.waitUntil(keepPage(url.pathname, res.clone()).catch(() => {}));
-        return res;
-      } catch (e) {
-        return offlinePage(url.pathname);
-      }
-    })());
+    // Split the response before the page starts reading it: one copy to show,
+    // one to keep. waitUntil is called right away, since Safari refuses it later.
+    const loaded = fetch(req).then((res) => [res, res.clone()]);
+    event.respondWith(loaded.then(([res]) => res, () => offlinePage(url.pathname)));
+    if (keepable(url.pathname)) {
+      event.waitUntil(loaded.then(([, copy]) => keepPage(url.pathname, copy)).catch(() => {}));
+    }
     return;
   }
 
